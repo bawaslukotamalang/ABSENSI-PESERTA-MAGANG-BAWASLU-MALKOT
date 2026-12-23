@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { h, formatTanggal, badge, stats, loadInto, monthOf } from './ui.js';
+import { h, formatTanggal, badge, stats, loadInto, monthOf, formatJam, formatFlags } from './ui.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const isWeekend = (y, m, d) => [0, 6].includes(new Date(Date.UTC(y, m - 1, d)).getUTCDay());
@@ -50,22 +50,23 @@ export function renderDasborPeserta(el, me) {
     const selesai = row && (row.status !== 'Masuk' || row.jam_pulang);
     const goto = () => document.querySelector('[data-tab="presensi"]')?.click();
     return h('div', {},
-      h('div', { class: 'card cta' },
+      h('div', { class: `card cta${selesai ? ' done' : ''}` },
         h('div', {},
           h('strong', {}, !row ? 'Belum presensi hari ini' : selesai ? 'Presensi hari ini selesai' : 'Sudah masuk, belum pulang'),
-          h('div', { class: 'small muted' }, row ? `Masuk ${row.jam_masuk || '-'} · Pulang ${row.jam_pulang || '-'}` : `Batas telat ${me.config.batasTelat}`)),
-        h('button', { class: 'btn primary', type: 'button', onclick: goto }, selesai ? 'Lihat' : 'Presensi')),
+          h('div', { class: 'small muted' }, row ? (row.status === 'Masuk' ? `Masuk ${formatJam(row.jam_masuk) || '-'} · Pulang ${formatJam(row.jam_pulang) || '-'}` : `Keterangan: ${row.status}`) : `Batas telat ${me.config.batasTelat}`)),
+        h('button', { class: 'btn', type: 'button', onclick: goto }, selesai ? 'Lihat' : 'Presensi')),
       h('div', { class: 'card panel' },
         ring(Math.min(100, (hadir / hk) * 100), 'kehadiran'),
         h('div', {},
           h('h3', {}, 'Bulan ini'),
-          h('p', { class: 'muted small' }, `${hadir} hadir dari ${hk} hari kerja berjalan.`),
-          stats([['Hadir', hadir, 'ok'], ['Izin', count('Izin'), 'warn'], ['Sakit', count('Sakit'), 'bad']]))),
-      h('div', { class: 'card' }, h('h3', {}, 'Kalender kehadiran'), calendar(bulan, me.today, byDay)),
-      h('div', { class: 'card' }, h('h3', {}, 'Terakhir'),
+          h('p', { class: 'muted small' }, `${hadir} hadir dari ${hk} hari kerja berjalan.`)),
+        stats([['Hadir', hadir, 'ok'], ['Izin', count('Izin'), 'warn'], ['Sakit', count('Sakit'), 'bad']])),
+      h('div', { class: 'grid2' },
+        h('div', { class: 'card' }, h('h3', {}, 'Kalender kehadiran'), calendar(bulan, me.today, byDay)),
+        h('div', { class: 'card' }, h('h3', {}, 'Presensi terakhir'),
         rows.length
-          ? rows.slice(-5).reverse().map((r) => h('div', { class: 'item' }, h('span', {}, formatTanggal(r.tanggal)), badge(r.status), h('span', { class: 'muted small' }, `${r.jam_masuk || '-'} – ${r.jam_pulang || '-'}`)))
-          : h('p', { class: 'muted' }, 'Belum ada data bulan ini.')));
+          ? rows.slice(-5).reverse().map((r) => h('div', { class: 'item' }, h('span', {}, formatTanggal(r.tanggal)), badge(r.status), h('span', { class: 'muted small time' }, r.jam_masuk ? `${formatJam(r.jam_masuk)} – ${formatJam(r.jam_pulang) || '...'}` : '')))
+          : h('p', { class: 'muted' }, 'Belum ada data bulan ini.'))));
   });
 }
 
@@ -88,13 +89,13 @@ export function renderDasborAdmin(el, me) {
         ring(harian.length ? (hadir / harian.length) * 100 : 0, 'hadir hari ini'),
         h('div', {},
           h('h3', {}, 'Hari ini'),
-          h('p', { class: 'muted small' }, `${hadir} dari ${harian.length} peserta aktif sudah hadir.`),
-          stats([['Hadir', hadir, 'ok'], ['Izin', st('Izin'), 'warn'], ['Sakit', st('Sakit'), 'bad'], ['Belum', belum.length]]))),
+          h('p', { class: 'muted small' }, `${hadir} dari ${harian.length} peserta aktif sudah hadir.`)),
+        stats([['Hadir', hadir, 'ok'], ['Izin', st('Izin'), 'warn'], ['Sakit', st('Sakit'), 'bad'], ['Belum', belum.length]])),
       h('div', { class: 'grid2' },
         h('div', { class: 'card' }, h('h3', {}, `Belum absen (${belum.length})`),
           list(belum, (r) => h('div', { class: 'item' }, h('span', {}, r.nama), h('span', { class: 'muted small' }, r.instansi)), 'Semua peserta sudah presensi.')),
         h('div', { class: 'card' }, h('h3', {}, `Perlu dicek (${flagged.length})`),
-          list(flagged, (r) => h('div', { class: 'item' }, h('span', {}, r.nama), h('span', { class: 'warn small' }, r.absensi.flags)), 'Tidak ada tanda mencurigakan hari ini.'))),
+          list(flagged, (r) => h('div', { class: 'item' }, h('span', {}, r.nama), h('span', { class: 'warn small' }, formatFlags(r.absensi.flags))), 'Tidak ada tanda mencurigakan hari ini.'))),
       h('div', { class: 'card' }, h('h3', {}, 'Paling sering telat bulan ini'),
         list(telat, (r) => h('div', { class: 'item' }, h('span', {}, r.nama), h('strong', {}, `${r.telat}x`)), 'Belum ada yang telat bulan ini.')));
   });

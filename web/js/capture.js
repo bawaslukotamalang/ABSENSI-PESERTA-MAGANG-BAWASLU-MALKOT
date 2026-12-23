@@ -38,11 +38,11 @@ export function captureFlow(container, { me, submitLabel, getExtra, onSubmit, on
   let camFailed = false;
 
   const locText = h('p', { class: 'muted', 'aria-live': 'polite' }, 'Mengambil lokasi...');
-  const locBtn = h('button', { class: 'btn ghost small', type: 'button' }, 'Perbarui lokasi');
+  const locBtn = h('button', { class: 'btn small', type: 'button' }, 'Perbarui lokasi');
   const video = h('video', { class: 'cam', playsinline: true, autoplay: true, muted: true });
   const preview = h('img', { class: 'cam hidden', alt: 'Preview selfie' });
   const camMsg = h('p', { class: 'error hidden', 'aria-live': 'polite' });
-  const shotBtn = h('button', { class: 'btn', type: 'button' }, 'Ambil Foto');
+  const shotBtn = h('button', { class: 'btn primary', type: 'button' }, 'Ambil Foto');
   // Kamera depan ada yang sudah mengirim gambar terbalik dari perangkatnya dan tidak bisa dideteksi: biarkan pengguna memilih.
   let flip = false;
   try { flip = localStorage.getItem('cam-flip') === '1'; } catch { /* storage diblokir: pakai default */ }
@@ -54,9 +54,9 @@ export function captureFlow(container, { me, submitLabel, getExtra, onSubmit, on
   const needHint = h('p', { class: 'need small center', 'aria-live': 'polite' });
   const step = (n, title, desc) => h('h3', { class: 'step' }, h('span', {}, n), title, h('small', {}, desc));
 
-  container.append(
+  container.append(h('div', { class: 'grid2' },
     h('div', { class: 'card' }, step(1, 'Lokasi', 'Dipakai untuk memastikan Anda berada di area kantor. Izinkan akses lokasi bila browser meminta.'), locText, locBtn),
-    h('div', { class: 'card' }, step(2, 'Selfie', 'Foto wajah langsung dari kamera (tidak bisa dari galeri). Pastikan wajah terlihat jelas dan cukup terang.'), video, preview, camMsg, h('div', { class: 'row' }, shotBtn, flipBtn, retakeBtn)),
+    h('div', { class: 'card' }, step(2, 'Selfie', 'Foto wajah langsung dari kamera (tidak bisa dari galeri). Pastikan wajah terlihat jelas dan cukup terang.'), video, preview, camMsg, h('div', { class: 'row cam-actions' }, shotBtn, flipBtn, retakeBtn))),
     needHint, submitBtn);
 
   const refresh = () => {

@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { h, clear, toast, setBusy, monthOf, addDays, formatTanggal, segmented, table, badge, tabs, loadInto, stats } from './ui.js';
+import { h, clear, toast, setBusy, monthOf, addDays, formatTanggal, segmented, table, badge, tabs, loadInto, stats, formatJam, empty } from './ui.js';
 import { prepareUpload } from './file.js';
 import { captureFlow, handleSubmitError } from './capture.js';
 import { renderDasborPeserta } from './dashboard.js';
@@ -32,8 +32,8 @@ function renderPresensi(el, me) {
     const row = me.absensiHariIni;
     const state = !row ? ['Belum absen hari ini', 'Pilih keterangan lalu kirim presensi masuk.', 'pending']
       : row.status !== 'Masuk' ? [`${row.status} hari ini`, 'Keterangan sudah tercatat.', 'info']
-        : !row.jam_pulang ? [`Sudah masuk pukul ${row.jam_masuk || '-'}`, 'Jangan lupa absen pulang.', 'ok']
-          : ['Presensi lengkap', `Masuk ${row.jam_masuk || '-'} · Pulang ${row.jam_pulang}`, 'ok'];
+        : !row.jam_pulang ? [`Sudah masuk pukul ${formatJam(row.jam_masuk) || '-'}`, 'Jangan lupa absen pulang.', 'ok']
+          : ['Presensi lengkap', 'Sudah absen masuk dan pulang.', 'ok'];
     el.append(h('div', { class: `hero ${state[2]}` },
       h('div', { class: 'small' }, formatTanggal(me.today)),
       h('div', { class: 'clock', 'aria-hidden': 'true' }, jamWib()),
@@ -42,7 +42,7 @@ function renderPresensi(el, me) {
     if (!row) return checkInForm(el, me, rerender);
     el.append(statusCard(row));
     if (row.status === 'Masuk' && !row.jam_pulang) {
-      el.append(h('h3', {}, 'Absen Pulang'), h('p', { class: 'muted small' }, 'Lakukan saat selesai bekerja: ambil lokasi dan selfie lagi seperti saat masuk.'));
+      el.append(h('div', { class: 'section-head' }, h('h3', {}, 'Absen Pulang')), h('p', { class: 'muted small' }, 'Lakukan saat selesai bekerja: ambil lokasi dan selfie lagi seperti saat masuk.'));
       return captureFlow(el, {
         me,
         onStale: rerender,
@@ -54,7 +54,9 @@ function renderPresensi(el, me) {
         },
       });
     }
-    el.append(h('p', { class: 'success' }, 'Presensi hari ini sudah lengkap. Jangan lupa isi logbook!'));
+    el.append(h('div', { class: 'card' },
+      h('p', {}, row.status === 'Masuk' ? 'Presensi hari ini sudah lengkap. Jangan lupa isi logbook!' : 'Presensi hari ini sudah tercatat.'),
+      row.status === 'Masuk' ? h('button', { class: 'btn primary', type: 'button', onclick: () => document.querySelector('[data-tab="logbook"]')?.click() }, 'Isi logbook') : null));
     return null;
   };
   cleanup = draw();
@@ -74,9 +76,9 @@ function statusCard(row) {
   return h('div', { class: 'card' },
     h('div', { class: 'row' }, badge(row.status), row.mode ? h('span', { class: 'badge' }, row.mode) : null),
     row.status === 'Masuk'
-      ? h('p', {}, `Masuk ${row.jam_masuk || '-'} · Pulang ${row.jam_pulang || '-'}`)
+      ? h('p', { class: 'field' }, `Masuk ${formatJam(row.jam_masuk) || '-'} · Pulang ${formatJam(row.jam_pulang) || 'belum'}`)
       // File ada di folder Drive khusus admin; peserta tidak bisa membukanya, jadi cukup teks.
-      : h('p', {}, row.link_surat ? 'Surat terkirim' : ''),
+      : h('p', { class: 'field' }, row.link_surat ? 'Surat terkirim' : ''),
     row.catatan ? h('p', { class: 'muted small' }, row.catatan) : null);
 }
 
@@ -86,6 +88,7 @@ function checkInForm(el, me, done) {
   let flowCleanup = null;
   let modeSeg = null;
   let sending = false; // Izin/Sakit sedang diunggah
+  const opts = h('div'); // isian sesuai keterangan (mode kerja / surat + catatan), satu kartu dengan pilihannya
   const area = h('div');
   const catatan = h('textarea', { rows: 2, maxlength: 500 });
   let fileEl = null; // input surat (Izin/Sakit) yang sedang tampil
@@ -94,9 +97,9 @@ function checkInForm(el, me, done) {
   catatan.addEventListener('input', updateDirty);
   const statusSeg = segmented(['Masuk', 'Izin', 'Sakit'], status, (v) => { status = v; drawArea(); updateDirty(); }, 'Keterangan presensi');
 
-  el.append(h('div', { class: 'card' }, h('h3', {}, 'Keterangan'), h('p', { class: 'muted small' }, 'Masuk = hadir bekerja. Izin atau Sakit = tidak hadir, wajib unggah surat atau bukti.'), statusSeg), area);
+  el.append(h('div', { class: 'card' }, h('h3', {}, 'Keterangan'), statusSeg, opts), area);
 
-  const catatanCard = () => h('div', { class: 'card' }, h('label', {}, 'Catatan (opsional)', catatan));
+  const catatanField = () => h('label', {}, 'Catatan (opsional)', catatan);
   // Kunci pilihan status/mode selama submit supaya tidak berubah di tengah pengiriman.
   const lock = (locked) => { statusSeg.setDisabled(locked); modeSeg?.setDisabled(locked); };
 
@@ -105,13 +108,14 @@ function checkInForm(el, me, done) {
     flowCleanup = null;
     modeSeg = null;
     fileEl = null;
+    clear(opts);
     clear(area);
     if (status === 'Masuk') {
       modeSeg = segmented(['WFO', 'WFH'], mode, (v) => { mode = v; updateDirty(); }, 'Mode kerja');
-      area.append(
-        h('div', { class: 'card' }, h('h3', {}, 'Mode kerja'), modeSeg, h('p', { class: 'muted small' }, 'WFO = bekerja di kantor. WFH = bekerja dari rumah.'),
-          h('p', { class: 'muted small' }, `WFO wajib dalam radius ${me.config.radiusMeter} m dari kantor.`)),
-        catatanCard());
+      opts.append(
+        h('div', { class: 'field' }, h('div', { class: 'label' }, 'Mode kerja'), modeSeg,
+          h('p', { class: 'muted small' }, `WFO = di kantor, wajib dalam radius ${me.config.radiusMeter} m. WFH = dari rumah.`)),
+        catatanField());
       flowCleanup = captureFlow(area, {
         me,
         onStale: done,
@@ -151,10 +155,10 @@ function checkInForm(el, me, done) {
         lock(false);
       });
     });
-    area.append(
-      h('div', { class: 'card' }, h('label', { class: 'strong' }, 'Surat / bukti', fileInput), h('p', { class: 'muted small' }, 'JPG, PNG, atau PDF maks 2 MB.')),
-      catatanCard(),
-      btn);
+    opts.append(
+      h('div', { class: 'field' }, h('label', {}, 'Surat / bukti', fileInput), h('p', { class: 'muted small' }, 'Wajib diunggah. JPG, PNG, atau PDF maks 2 MB.')),
+      catatanField());
+    area.append(btn);
   }
 
   drawArea();
@@ -175,15 +179,15 @@ function renderRiwayat(el, me) {
       ['Izin', rows.filter((r) => r.status === 'Izin').length, 'warn'],
       ['Sakit', rows.filter((r) => r.status === 'Sakit').length, 'bad'],
     ]), table([
-      { label: 'Tanggal', render: (r) => formatTanggal(r.tanggal) },
-      { label: 'Status', render: (r) => badge(r.status) },
+      { label: 'Tanggal', cls: 'c-title', render: (r) => formatTanggal(r.tanggal) },
+      { label: 'Status', cls: 'c-side', render: (r) => badge(r.status) },
       { label: 'Mode', key: 'mode' },
-      { label: 'Masuk', key: 'jam_masuk' },
-      { label: 'Pulang', key: 'jam_pulang' },
+      { label: 'Masuk', render: (r) => formatJam(r.jam_masuk) },
+      { label: 'Pulang', render: (r) => formatJam(r.jam_pulang) },
     ], rows))
-    : h('p', { class: 'muted' }, 'Belum ada data bulan ini.')));
+    : empty('Belum ada data bulan ini.')));
   month.addEventListener('change', load);
-  el.append(h('div', { class: 'card' }, h('label', {}, 'Bulan', month)), out);
+  el.append(h('div', { class: 'toolbar' }, h('label', {}, 'Bulan', month)), out);
   load();
 }
 
@@ -243,13 +247,13 @@ function renderLogbook(el, me) {
     syncPrefill();
     return rows.length
       ? table([
-        { label: 'Tanggal', render: (r) => formatTanggal(r.tanggal) },
-        { label: 'Kegiatan', key: 'kegiatan' },
+        { label: 'Tanggal', cls: 'c-title', render: (r) => formatTanggal(r.tanggal) },
+        { label: 'Kegiatan', cls: 'c-sub', key: 'kegiatan' },
         // File ada di folder Drive khusus admin; peserta tidak bisa membukanya, jadi cukup teks.
-        { label: 'Lampiran', render: (r) => (r.link_lampiran ? 'Ada lampiran' : '') },
-        { label: '', render: (r) => (r.bisaEdit ? h('button', { class: 'btn small', type: 'button', onclick: () => { tanggal.value = r.tanggal; kegiatan.value = r.kegiatan; prefilled = r.kegiatan; syncPrefill(); kegiatan.focus(); } }, 'Edit') : '') },
+        { label: 'Lampiran', cls: 'c-sub muted', render: (r) => (r.link_lampiran ? 'Ada lampiran' : '') },
+        { label: '', cls: 'c-actions', render: (r) => (r.bisaEdit ? h('button', { class: 'btn small', type: 'button', onclick: () => { tanggal.value = r.tanggal; kegiatan.value = r.kegiatan; prefilled = r.kegiatan; syncPrefill(); kegiatan.focus(); } }, 'Edit') : '') },
       ], rows)
-      : h('p', { class: 'muted' }, 'Belum ada logbook bulan ini.');
+      : empty('Belum ada logbook bulan ini.');
   });
 
   saveBtn.addEventListener('click', async () => {
@@ -278,14 +282,14 @@ function renderLogbook(el, me) {
   lampiran.addEventListener('change', updateDirty);
 
   el.append(
-    h('div', { class: 'card' },
+    h('div', { class: 'card' }, h('h3', {}, 'Isi logbook'),
       h('label', {}, 'Tanggal', tanggal),
       h('label', {}, 'Kegiatan', kegiatan),
       existsHint,
       h('label', {}, 'Lampiran (opsional)', lampiran),
       h('p', { class: 'muted small' }, `Logbook bisa diubah sampai ${batas} hari setelah tanggalnya. Simpan di tanggal yang sama = update.`),
       saveBtn),
-    h('div', { class: 'card' }, h('label', {}, 'Bulan', month)),
+    h('div', { class: 'section-head' }, h('h3', {}, 'Catatan tersimpan'), h('label', { class: 'month' }, 'Bulan', month)),
     out);
   load();
   return () => setDirty('logbook', false);

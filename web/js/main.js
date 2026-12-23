@@ -6,7 +6,7 @@ import {
   waitForGsi,
 } from "./auth.js";
 import { api } from "./api.js";
-import { h, clear, toast } from "./ui.js";
+import { h, clear, toast, icon } from "./ui.js";
 import { isBusy, isDirty, clearDirty, onIdle } from "./busy.js";
 import { mountPeserta } from "./app-peserta.js";
 import { mountAdmin } from "./app-admin.js";
@@ -34,16 +34,6 @@ function teardown() {
   clearDirty(); // jaring pengaman: tidak ada penanda form kotor yang bocor ke mount berikutnya
 }
 
-const SVGNS = "http://www.w3.org/2000/svg";
-const icon = (d) => {
-  const svg = document.createElementNS(SVGNS, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(SVGNS, "path");
-  path.setAttribute("d", d);
-  svg.append(path);
-  return svg;
-};
 const MOTTO = [
   "Bersama Rakyat",
   "Awasi Pemilu",

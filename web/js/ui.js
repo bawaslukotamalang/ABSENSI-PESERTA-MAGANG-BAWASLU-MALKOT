@@ -18,6 +18,29 @@ export function h(tag, attrs = {}, ...children) {
   return el;
 }
 
+const SVGNS = 'http://www.w3.org/2000/svg';
+/** Ikon garis 24x24 dari satu path SVG (dekoratif, disembunyikan dari pembaca layar). */
+export function icon(d) {
+  const svg = document.createElementNS(SVGNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVGNS, 'path');
+  path.setAttribute('d', d);
+  svg.append(path);
+  return svg;
+}
+
+export const ICONS = {
+  dasbor: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
+  presensi: 'M12 21s7-6.2 7-11.5a7 7 0 10-14 0C5 14.8 12 21 12 21zM9.5 9.8l1.9 1.9 3.3-3.6',
+  riwayat: 'M12 7v5l3.5 2M21 12a9 9 0 11-9-9 9 9 0 019 9z',
+  logbook: 'M6 3h11a2 2 0 012 2v16H7a2 2 0 01-2-2V4a1 1 0 011-1zM5 18a2 2 0 012-2h12M9 8h6',
+  harian: 'M4 6h16v15H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4',
+  rekap: 'M4 20h16M7 16v-5M12 16V5M17 16V9',
+  peserta: 'M9 11a3 3 0 100-6 3 3 0 000 6zM3 20v-1a5 5 0 0110 0v1M16 11a2.5 2.5 0 100-5M18 14.5a4 4 0 013 4V20',
+};
+
 export function clear(el) {
   el.replaceChildren();
 }
@@ -114,6 +137,32 @@ export function formatTanggal(dateStr) {
   return `${HARI[dow]}, ${String(d).padStart(2, '0')} ${BULAN[m - 1]} ${y}`;
 }
 
+const BULAN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+/** 'yyyy-MM' → 'Oktober 2026'. */
+export function formatBulan(bulan) {
+  const [y, m] = String(bulan).split('-').map(Number);
+  return BULAN_PANJANG[m - 1] ? `${BULAN_PANJANG[m - 1]} ${y}` : String(bulan);
+}
+
+/** '07:15:00' → '07:15' (detik tetap ada di Sheet dan CSV). */
+export function formatJam(jam) {
+  return String(jam ?? '').slice(0, 5);
+}
+
+const FLAG_TEKS = { AKURASI_RENDAH: 'Akurasi GPS rendah' };
+/** Kode flag backend → teks yang mudah dibaca; kode tak dikenal ditampilkan apa adanya. */
+export function formatFlags(flags) {
+  return String(flags ?? '').split(',').filter(Boolean).map((f) => {
+    const kode = f.trim().replace(/_PULANG$/, '');
+    const teks = FLAG_TEKS[kode];
+    return teks ? teks + (kode === f.trim() ? '' : ' (pulang)') : f.trim();
+  }).join(', ');
+}
+
+export function empty(text) {
+  return h('p', { class: 'empty' }, text);
+}
+
 export function segmented(options, initial, onChange, label) {
   const wrap = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label });
   options.forEach((opt) => {
@@ -131,12 +180,15 @@ export function segmented(options, initial, onChange, label) {
   return wrap;
 }
 
-/** columns: [{ label, key } | { label, render: (row) => Node|string }] */
+/**
+ * columns: [{ label, key } | { label, render: (row) => Node|string }], plus cls opsional untuk tata letak HP:
+ * c-title (judul), c-side (kanan atas), c-sub (baris penuh), c-actions (tombol); tanpa cls = sel kecil berlabel.
+ */
 export function table(columns, rows) {
   return h('div', { class: 'table-wrap' },
     h('table', {},
       h('thead', {}, h('tr', {}, columns.map((c) => h('th', {}, c.label)))),
-      h('tbody', {}, rows.map((r) => h('tr', {}, columns.map((c) => h('td', { 'data-label': c.label }, c.render ? c.render(r) : (r[c.key] ?? '')))))),
+      h('tbody', {}, rows.map((r) => h('tr', {}, columns.map((c) => h('td', { class: c.cls || 'c-num', 'data-label': c.label }, c.render ? c.render(r) : (r[c.key] ?? '')))))),
     ));
 }
 
@@ -182,7 +234,7 @@ export function tabs(container, defs, initialId) {
     clear(body);
     cleanup = defs.find((d) => d.id === id).render(body);
   };
-  defs.forEach((d) => nav.append(h('button', { type: 'button', role: 'tab', 'aria-selected': 'false', 'data-tab': d.id, onclick: () => show(d.id) }, d.label)));
+  defs.forEach((d) => nav.append(h('button', { type: 'button', role: 'tab', 'aria-selected': 'false', 'data-tab': d.id, onclick: () => show(d.id) }, ICONS[d.id] ? icon(ICONS[d.id]) : null, d.label)));
   // Petunjuk visual (class "more") bila tab masih bisa digulir ke kanan.
   const updateFade = () => nav.classList.toggle('more', nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 2);
   nav.addEventListener('scroll', updateFade, { passive: true });
