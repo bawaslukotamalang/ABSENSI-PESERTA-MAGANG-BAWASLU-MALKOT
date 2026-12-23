@@ -4,7 +4,7 @@ Web presensi peserta magang tanpa server sendiri.
 
 - **Frontend**: HTML/JS statis di `web/`, di-host di GitHub Pages.
 - **Backend**: Google Apps Script di `apps-script/` sebagai API (Web App).
-- **Data**: Google Sheets (Peserta, Absensi, Logbook, Config, Admin).
+- **Data**: Google Sheets (Peserta, Absensi, Logbook, Config, Admin, Libur, Pengumuman).
 - **File**: selfie dan surat disimpan di satu folder Google Drive.
 - **Login**: Google Sign-In; ID token diverifikasi di Apps Script lalu email dicocokkan ke sheet `Peserta`/`Admin`.
 
@@ -26,7 +26,7 @@ Pakai akun Google milik kantor/admin (bukan akun pribadi peserta), karena semua 
 2. Di Sheet: **File → Settings → Time zone** pilih **(GMT+07:00) Jakarta**, supaya tanggal/jam di Sheet sama dengan jam server.
 3. Di Sheet: **Extensions → Apps Script**. Buat file dengan nama dan isi yang sama seperti di `apps-script/`: `Core`, `Errors`, `Repo`, `Setup`, `Auth`, `Files`, `Api`, `HandlersPeserta`, `HandlersAdmin`. Hapus `Code.gs` bawaan.
 4. **Project Settings → centang "Show appsscript.json"**, lalu ganti isinya dengan `apps-script/appsscript.json`.
-5. Pilih fungsi `setupSheets` lalu **Run**. Setujui izin akses. Google akan menampilkan peringatan "Google hasn't verified this app": klik **Advanced → Go to ... (unsafe)**. Ini aman karena script-nya milik sendiri. Sheet `Peserta`, `Absensi`, `Logbook`, `Config`, dan `Admin` akan terbentuk.
+5. Pilih fungsi `setupSheets` lalu **Run**. Setujui izin akses. Google akan menampilkan peringatan "Google hasn't verified this app": klik **Advanced → Go to ... (unsafe)**. Ini aman karena script-nya milik sendiri. Sheet `Peserta`, `Absensi`, `Logbook`, `Config`, `Admin`, `Libur`, dan `Pengumuman` akan terbentuk.
 6. Buat folder di Google Drive, misalnya "Presensi - Bukti". Ambil ID-nya dari URL (`drive.google.com/drive/folders/<ID>`). **Share folder ini ke email admin (Viewer)** supaya admin bisa membuka selfie dan surat.
 7. Buat OAuth Client ID:
    1. Buka https://console.cloud.google.com/ lalu buat project baru.
@@ -53,6 +53,8 @@ Pakai akun Google milik kantor/admin (bukan akun pribadi peserta), karena semua 
 
 **Update kode backend:** tempel perubahan di editor, lalu buka **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. Dengan cara ini URL-nya tetap sama. Jangan pakai "New deployment", karena URL-nya akan berubah.
 
+**Update ke versi 2 (koreksi presensi, hari libur, pengumuman):** file yang berubah adalah `Core`, `Repo`, `Setup`, `Api`, `HandlersPeserta`, dan `HandlersAdmin`. Sheet `Libur` dan `Pengumuman` dibuat otomatis saat pertama kali dipakai. Sebelum backend diperbarui, frontend menyembunyikan tab Info dan tombol Koreksi.
+
 ## Deploy frontend
 
 1. Isi `web/config.js` dengan `API_URL` (dari langkah 11) dan `GOOGLE_CLIENT_ID` (dari langkah 7).
@@ -66,9 +68,9 @@ Kedua nilai di `web/config.js` bukan rahasia: Client ID memang publik, dan API s
 - Fake GPS tidak bisa dideteksi 100% tanpa server sendiri. Mitigasinya: selfie live (bukan dari galeri), jam dari server, dan flag `AKURASI_RENDAH`.
 - Kuota Apps Script cukup untuk puluhan peserta. Kalau sudah ratusan, pertimbangkan pindah ke backend sendiri.
 - Export: CSV memakai pemisah titik koma (;) untuk Excel berbahasa Indonesia; kalau kolom menyatu, buka lewat Data → From Text/CSV atau Google Sheets.
-- Hari kerja di rekap = Senin–Jumat. Hari libur nasional belum dikecualikan.
+- Hari kerja di rekap = Senin–Jumat. Hari libur nasional dan cuti bersama perlu diisi admin di tab Info supaya tidak dihitung.
+- Koreksi presensi oleh admin (tab Harian) memberi flag `KOREKSI_ADMIN` dan mencatat alasan serta nilai semula di kolom `catatan`.
 - Satu email = satu baris di sheet `Peserta`. Untuk mengganti email peserta, set baris lama `aktif = N` DAN isi `tanggal_selesai` dengan hari terakhir email itu dipakai, lalu tambah baris baru — jangan ada email dobel. Peserta nonaktif tidak tampil di Rekap kecuali punya absensi dalam periodenya.
 - Edit data langsung di Sheet boleh, tapi jaga format teks: tanggal `yyyy-MM-dd`, jam `HH:mm:ss`. Jangan ubah urutan kolom atau menyisipkan kolom di tengah sheet; kolom tambahan hanya boleh di paling kanan.
 
 ---
-

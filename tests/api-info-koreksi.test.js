@@ -1,0 +1,97 @@
+// Koreksi presensi oleh admin, hari libur, dan pengumuman.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { SELFIE, setupGas } = require('./helpers/fixtures');
+
+const ADMIN = 'tok.admin.sig';
+const ANI = 'tok.ani.sig';
+const checkin = (gas) => gas.call('absen.checkin', ANI, { status: 'Masuk', mode: 'WFH', selfie: SELFIE, lat: -8.1, lng: 112.7, accuracy: 20 });
+const koreksi = (gas, data) => gas.call('admin.absensi.koreksi', ADMIN, { email: 'ani@gmail.com', tanggal: '2026-10-07', status: 'Masuk', mode: 'WFH', jam_masuk: '07:15', jam_pulang: '16:00', alasan: 'Lupa absen pulang', ...data });
+
+test('peserta tidak bisa memakai aksi admin baru', () => {
+  const gas = setupGas();
+  for (const a of ['admin.absensi.koreksi', 'admin.info', 'admin.libur.save', 'admin.libur.delete', 'admin.pengumuman.add', 'admin.pengumuman.delete']) {
+    assert.equal(gas.call(a, ANI, {}).code, 'FORBIDDEN', a);
+  }
+});
+
+test('koreksi: melengkapi jam pulang tanpa menghapus bukti, detik asli, dan jejak nilai semula', () => {
+  const gas = setupGas();
+  const awal = checkin(gas).data;
+  gas.sheets.Absensi.rows[1][3] = '07:15:42';
+  const res = koreksi(gas);
+  assert.equal(res.ok, true, res.error);
+  const rows = gas.rowsOf('Absensi');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].jam_masuk, '07:15:42');
+  assert.equal(rows[0].jam_pulang, '16:00:00');
+  assert.equal(rows[0].link_selfie_masuk, awal.link_selfie_masuk);
+  assert.equal(rows[0].flags, 'KOREKSI_ADMIN');
+  assert.match(rows[0].catatan, /Dikoreksi Pak Admin, 2026-10-07: Lupa absen pulang \(semula Masuk WFH 07:15:42 s\/d -\)/);
+});
+
+test('koreksi: membuat baris baru untuk hari yang terlewat, lalu bisa diubah jadi Izin', () => {
+  const gas = setupGas();
+  assert.equal(koreksi(gas, { tanggal: '2026-10-06' }).ok, true);
+  const res = koreksi(gas, { tanggal: '2026-10-06', status: 'Izin', alasan: 'Ada surat kampus' });
+  assert.equal(res.data.status, 'Izin');
+  const rows = gas.rowsOf('Absensi');
+  assert.equal(rows.length, 1);
+  assert.deepEqual([rows[0].mode, rows[0].jam_masuk, rows[0].jam_pulang, rows[0].email], ['', '', '', 'ani@gmail.com']);
+  assert.match(rows[0].catatan, /semula belum absen.*semula Masuk WFH 07:15:00 s\/d 16:00:00/);
+  assert.equal(rows[0].flags, 'KOREKSI_ADMIN');
+});
+
+test('koreksi: input tidak valid ditolak tanpa menulis apa pun', () => {
+  const gas = setupGas();
+  const cases = [
+    [{ email: 'lain@gmail.com' }, /tidak ditemukan/], [{ tanggal: '2026-10-08' }, /akan datang/],
+    [{ tanggal: '2026-08-01' }, /periode magang/], [{ tanggal: 'x' }, /Tanggal tidak valid/], [{ alasan: 'ya' }, /Alasan/],
+    [{ status: 'Bolos' }, /Status/], [{ mode: '' }, /mode/], [{ jam_masuk: '' }, /Jam masuk/],
+    [{ jam_pulang: '25:00' }, /Jam pulang/], [{ jam_pulang: '07:00' }, /setelah jam masuk/],
+  ];
+  for (const [d, re] of cases) assert.match(koreksi(gas, d).error, re);
+  assert.equal(gas.rowsOf('Absensi').length, 0);
+});
+
+test('hari libur: tidak dihitung hari kerja di rekap, upsert per tanggal, bisa dihapus', () => {
+  const gas = setupGas();
+  const rekap = () => gas.call('admin.rekap', ADMIN, { bulan: '2026-10' }).data[0];
+  const awal = rekap();
+  gas.call('admin.libur.save', ADMIN, { tanggal: '2026-10-05', keterangan: 'Libur' });
+  const res = gas.call('admin.libur.save', ADMIN, { tanggal: '2026-10-05', keterangan: 'Cuti bersama' });
+  assert.deepEqual(res.data.libur, [{ tanggal: '2026-10-05', keterangan: 'Cuti bersama' }]);
+  assert.equal(rekap().hariKerja, awal.hariKerja - 1);
+  assert.equal(rekap().tanpaKeterangan, awal.tanpaKeterangan - 1);
+  assert.deepEqual(gas.call('me', ANI).data.libur, res.data.libur);
+  assert.deepEqual(gas.call('admin.libur.delete', ADMIN, { tanggal: '2026-10-05' }).data.libur, []);
+  assert.equal(gas.call('admin.libur.delete', ADMIN, { tanggal: '2026-10-05' }).ok, true);
+  assert.equal(rekap().hariKerja, awal.hariKerja);
+  assert.match(gas.call('admin.libur.save', ADMIN, { tanggal: '2026-02-30', keterangan: 'Libur' }).error, /tidak valid/);
+});
+
+test('pengumuman: tampil ke peserta sampai tanggal akhir, request terulang tidak dobel', () => {
+  const gas = setupGas();
+  const p = { judul: 'Apel pagi', isi: 'Kumpul pukul 07.30 di halaman.', sampai: '2026-10-07' };
+  gas.call('admin.pengumuman.add', ADMIN, p);
+  const list = gas.call('admin.pengumuman.add', ADMIN, p).data.pengumuman;
+  assert.equal(list.length, 1);
+  assert.equal(gas.call('me', ANI).data.pengumuman[0].judul, 'Apel pagi');
+  const later = setupGas();
+  later.call('admin.pengumuman.add', ADMIN, p);
+  later.sheets.Pengumuman.rows[1][3] = '2026-10-06';
+  assert.deepEqual(later.call('me', ANI).data.pengumuman, []);
+  assert.match(later.call('admin.pengumuman.add', ADMIN, { ...p, sampai: '2026-10-01' }).error, /sudah lewat/);
+  assert.deepEqual(later.call('admin.pengumuman.delete', ADMIN, { id: later.sheets.Pengumuman.rows[1][0] }).data.pengumuman, []);
+});
+
+test('instalasi lama tanpa sheet Libur/Pengumuman tetap jalan; sheet dibuat saat pertama disimpan', () => {
+  const gas = setupGas();
+  delete gas.sheets.Libur;
+  delete gas.sheets.Pengumuman;
+  const me = gas.call('me', ANI).data;
+  assert.deepEqual([me.versi, me.libur, me.pengumuman], [2, [], []]);
+  assert.equal(gas.call('admin.rekap', ADMIN, { bulan: '2026-10' }).ok, true);
+  assert.equal(gas.call('admin.libur.save', ADMIN, { tanggal: '2026-12-25', keterangan: 'Natal' }).data.libur.length, 1);
+  assert.deepEqual(gas.sheets.Libur.rows[0], ['tanggal', 'keterangan']);
+});

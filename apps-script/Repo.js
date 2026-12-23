@@ -10,7 +10,9 @@ var SHEETS = {
   },
   LOGBOOK: { name: 'Logbook', headers: ['id', 'email', 'tanggal', 'kegiatan', 'link_lampiran', 'dibuat', 'diubah'] },
   CONFIG: { name: 'Config', headers: ['key', 'value'] },
-  ADMIN: { name: 'Admin', headers: ['email', 'nama'] }
+  ADMIN: { name: 'Admin', headers: ['email', 'nama'] },
+  LIBUR: { name: 'Libur', headers: ['tanggal', 'keterangan'] },
+  PENGUMUMAN: { name: 'Pengumuman', headers: ['id', 'judul', 'isi', 'sampai', 'dibuat'] }
 };
 
 function sheet_(def) {
@@ -44,6 +46,24 @@ function readAll_(def) {
   return out;
 }
 
+/** Seperti readAll_, tapi sheet yang belum dibuat dianggap kosong (instalasi lama sebelum fitur ini ada). */
+function readOptional_(def) {
+  return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(def.name) ? readAll_(def) : [];
+}
+
+/** Buat sheet beserta judul kolomnya bila belum ada. Panggil di dalam lock. */
+function ensureSheet_(def) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss.getSheetByName(def.name)) initSheet_(ss, def);
+}
+
+function initSheet_(ss, def) {
+  var sh = ss.getSheetByName(def.name) || ss.insertSheet(def.name);
+  sh.getRange('A:Z').setNumberFormat('@'); // plain text: cegah tanggal/jam berubah jadi Date
+  sh.getRange(1, 1, 1, def.headers.length).setValues([def.headers]).setFontWeight('bold');
+  sh.setFrozenRows(1);
+}
+
 function toRow_(def, obj) {
   return def.headers.map(function (h) {
     var v = obj[h];
@@ -61,6 +81,10 @@ function insert_(def, obj) {
 
 function update_(def, rowNumber, obj) {
   sheet_(def).getRange(rowNumber, 1, 1, def.headers.length).setNumberFormat('@').setValues([toRow_(def, obj)]);
+}
+
+function delete_(def, rowNumber) {
+  sheet_(def).deleteRow(rowNumber);
 }
 
 /** Bentuk respons satu baris: semua header, nilai string seperti saat dibaca ulang, tanpa _row. */

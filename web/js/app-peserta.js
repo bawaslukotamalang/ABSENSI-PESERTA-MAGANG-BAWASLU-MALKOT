@@ -4,6 +4,7 @@ import { prepareUpload } from './file.js';
 import { captureFlow, handleSubmitError } from './capture.js';
 import { renderDasborPeserta } from './dashboard.js';
 import { withBusy, setDirty } from './busy.js';
+import { cetakLaporan, buangLaporan } from './laporan.js';
 
 // Upload foto/surat lewat jaringan HP bisa lambat: beri waktu 2 menit.
 const UPLOAD_OPTS = { timeoutMs: 120_000 };
@@ -186,9 +187,22 @@ function renderRiwayat(el, me) {
       { label: 'Pulang', render: (r) => formatJam(r.jam_pulang) },
     ], rows))
     : empty('Belum ada data bulan ini.')));
+  let disposed = false;
+  const printBtn = h('button', { class: 'btn', type: 'button' }, 'Cetak laporan / PDF');
+  printBtn.addEventListener('click', async () => {
+    setBusy(printBtn, true, 'Menyiapkan...');
+    try {
+      await cetakLaporan(me, month.value || monthOf(me.today), () => disposed);
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setBusy(printBtn, false);
+    }
+  });
   month.addEventListener('change', load);
-  el.append(h('div', { class: 'toolbar' }, h('label', {}, 'Bulan', month)), out);
+  el.append(h('div', { class: 'toolbar' }, h('label', {}, 'Bulan', month), printBtn), out);
   load();
+  return () => { disposed = true; buangLaporan(); };
 }
 
 /* ---------------- Logbook ---------------- */

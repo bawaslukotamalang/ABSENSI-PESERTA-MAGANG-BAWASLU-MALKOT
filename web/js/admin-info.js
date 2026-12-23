@@ -1,0 +1,86 @@
+import { api } from './api.js';
+import { h, toast, setBusy, loadInto, addDays, formatTanggal } from './ui.js';
+import { withBusy, setDirty } from './busy.js';
+
+/** Tab Info: pengumuman untuk peserta dan daftar hari libur. */
+export function renderInfo(el, me) {
+  const judul = h('input', { type: 'text', maxlength: 100, placeholder: 'Contoh: Apel pagi Senin' });
+  const isi = h('textarea', { rows: 4, maxlength: 1000 });
+  const sampai = h('input', { type: 'date', min: me.today, value: addDays(me.today, 7) });
+  const tglLibur = h('input', { type: 'date' });
+  const ketLibur = h('input', { type: 'text', maxlength: 100, placeholder: 'Contoh: Cuti bersama' });
+  const kirimBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Kirim pengumuman');
+  const liburBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Tambah hari libur');
+  const listPengumuman = h('div', { class: 'info-list' });
+  const listLibur = h('div', { class: 'info-list' });
+
+  const updateDirty = () => setDirty('info', Boolean(judul.value || isi.value || tglLibur.value || ketLibur.value));
+  [judul, isi, tglLibur, ketLibur].forEach((x) => { x.addEventListener('input', updateDirty); x.addEventListener('change', updateDirty); });
+
+  /** Kirim perubahan; server membalas daftar terbaru. Mengembalikan true bila berhasil. */
+  async function kirim(btn, action, data, pesan) {
+    let ok = false;
+    setBusy(btn, true, 'Memproses...');
+    await withBusy(async () => {
+      try {
+        show(await api(action, data));
+        toast(pesan, 'success');
+        ok = true;
+      } catch (e) {
+        toast(e.message, 'error');
+      } finally {
+        setBusy(btn, false);
+      }
+    });
+    return ok;
+  }
+
+  const hapusBtn = (label, tanya, action, data, pesan) => h('button', { class: 'btn ghost small', type: 'button', 'aria-label': `Hapus ${label}`, onclick: (ev) => {
+    if (window.confirm(tanya)) kirim(ev.currentTarget, action, data, pesan);
+  } }, 'Hapus');
+
+  const barisPengumuman = (p) => {
+    const tayang = p.sampai >= me.today;
+    return h('div', { class: 'info-item' },
+      h('div', { class: 'head' }, h('strong', {}, p.judul), hapusBtn(p.judul, `Hapus pengumuman "${p.judul}"?`, 'admin.pengumuman.delete', { id: p.id }, 'Pengumuman dihapus.')),
+      h('p', { class: 'multiline' }, p.isi),
+      h('span', { class: `badge ${tayang ? 'Aktif' : ''}` }, tayang ? `Tayang sampai ${formatTanggal(p.sampai)}` : 'Sudah berakhir'));
+  };
+  const barisLibur = (l) => h('div', { class: 'item' },
+    h('div', {}, h('strong', {}, l.keterangan), h('div', { class: 'muted small' }, formatTanggal(l.tanggal))),
+    hapusBtn(l.keterangan, `Hapus hari libur ${formatTanggal(l.tanggal)}?`, 'admin.libur.delete', { tanggal: l.tanggal }, 'Hari libur dihapus.'));
+
+  function show(data) {
+    me.libur = data.libur; // dipakai dasbor tanpa perlu muat ulang
+    listPengumuman.replaceChildren(...(data.pengumuman.length ? data.pengumuman.map(barisPengumuman) : [h('p', { class: 'muted small info-item' }, 'Belum ada pengumuman.')]));
+    listLibur.replaceChildren(...(data.libur.length ? data.libur.map(barisLibur) : [h('p', { class: 'muted small info-item' }, 'Belum ada hari libur.')]));
+  }
+
+  const formPengumuman = h('form', { class: 'card', novalidate: true, onsubmit: async (ev) => {
+    ev.preventDefault();
+    if (kirimBtn.disabled) return;
+    if (await kirim(kirimBtn, 'admin.pengumuman.add', { judul: judul.value, isi: isi.value, sampai: sampai.value }, 'Pengumuman tayang di dasbor peserta.')) {
+      judul.value = '';
+      isi.value = '';
+      updateDirty();
+    }
+  } },
+  h('h3', {}, 'Pengumuman'), h('p', { class: 'muted small' }, 'Tampil di bagian atas dasbor semua peserta sampai tanggal yang dipilih.'),
+  h('label', {}, 'Judul', judul), h('label', {}, 'Isi pengumuman', isi), h('label', {}, 'Tayang sampai', sampai), kirimBtn, listPengumuman);
+
+  const formLibur = h('form', { class: 'card', novalidate: true, onsubmit: async (ev) => {
+    ev.preventDefault();
+    if (liburBtn.disabled) return;
+    if (await kirim(liburBtn, 'admin.libur.save', { tanggal: tglLibur.value, keterangan: ketLibur.value }, 'Hari libur tersimpan.')) {
+      tglLibur.value = '';
+      ketLibur.value = '';
+      updateDirty();
+    }
+  } },
+  h('h3', {}, 'Hari libur'), h('p', { class: 'muted small' }, 'Tidak dihitung sebagai hari kerja di rekap dan dasbor peserta. Sabtu dan Minggu sudah otomatis.'),
+  h('label', {}, 'Tanggal libur', tglLibur), h('label', {}, 'Keterangan', ketLibur), liburBtn, listLibur);
+
+  el.append(h('div', { class: 'grid2 top' }, formPengumuman, formLibur));
+  loadInto(listLibur, () => api('admin.info'), (data) => { show(data); return h('div', {}, ...listLibur.childNodes); });
+  return () => setDirty('info', false);
+}

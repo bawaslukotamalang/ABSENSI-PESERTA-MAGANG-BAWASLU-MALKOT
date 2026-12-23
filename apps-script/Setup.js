@@ -1,13 +1,7 @@
 /** Setup.js — jalankan setupSheets() SEKALI dari editor Apps Script. */
 function setupSheets() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  Object.keys(SHEETS).forEach(function (k) {
-    var def = SHEETS[k];
-    var sh = ss.getSheetByName(def.name) || ss.insertSheet(def.name);
-    sh.getRange('A:Z').setNumberFormat('@'); // plain text: cegah tanggal/jam berubah jadi Date
-    sh.getRange(1, 1, 1, def.headers.length).setValues([def.headers]).setFontWeight('bold');
-    sh.setFrozenRows(1);
-  });
+  Object.keys(SHEETS).forEach(function (k) { initSheet_(ss, SHEETS[k]); });
 
   var cfg = ss.getSheetByName(SHEETS.CONFIG.name);
   if (cfg.getLastRow() < 2) {

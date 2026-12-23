@@ -26,6 +26,9 @@ let role = 'peserta';
 let absensi = null;
 let commitThenReject = true; // sekali: check-in tersimpan tapi responsnya ditolak (meniru retry setelah request yang sebenarnya sukses)
 let htmlForMe = false; // sekali-sekali: 'me' dijawab HTML (mis. halaman login Apps Script) untuk menguji deployment salah setting
+let versi = 2; // undefined = Apps Script lama (fitur baru harus tersembunyi)
+const info = { libur: [], pengumuman: [] };
+let koreksi = null;
 let delayCheckinMs = 0; // tahan respons check-in supaya double submit bisa diuji
 const DELAY_ME_MS = 300; // lebar jendela balapan untuk login ganda
 const logbook = [{ tanggal: '2026-10-06', kegiatan: 'Catatan kemarin', bisaEdit: true, link_lampiran: '' }];
@@ -34,7 +37,7 @@ const count = (a) => calls.filter((c) => c === a).length;
 const cfg = { jamMasuk: '07:30', batasTelat: '08:00', radiusMeter: 100, batasEditLogbookHari: 1 };
 function handle(action, data) {
   switch (action) {
-    case 'me': return { email: 'x@gmail.com', nama: role === 'admin' ? 'Pak Admin' : 'Ani', role, today: '2026-10-07', jam: '07:15:00', config: cfg, absensiHariIni: role === 'peserta' ? absensi : undefined };
+    case 'me': return { ...(versi ? { versi, libur: info.libur, pengumuman: info.pengumuman } : {}), email: 'x@gmail.com', nama: role === 'admin' ? 'Pak Admin' : 'Ani', role, today: '2026-10-07', jam: '07:15:00', config: cfg, absensiHariIni: role === 'peserta' ? absensi : undefined };
     case 'absen.checkin':
       if (data.status === 'Masuk') {
         if (!data.selfie?.base64 || typeof data.lat !== 'number') throw new Error('payload checkin tidak lengkap');
@@ -60,6 +63,11 @@ function handle(action, data) {
     case 'admin.peserta.list': return [{ email: 'ani@gmail.com', nama: 'Ani', instansi: 'UB', aktif: 'Y', tanggal_mulai: '2026-09-01', tanggal_selesai: '2026-12-31' }];
     case 'admin.peserta.save': return data;
     case 'admin.logbook': return [{ tanggal: '2026-10-07', nama: 'Ani', email: 'ani@gmail.com', kegiatan: '=cmd', link_lampiran: '' }];
+    case 'admin.absensi.koreksi': koreksi = data; return { status: data.status };
+    case 'admin.info': return info;
+    case 'admin.pengumuman.add': info.pengumuman.push({ id: 'p1', ...data }); return info;
+    case 'admin.libur.save': info.libur.push(data); return info;
+    case 'admin.libur.delete': info.libur = info.libur.filter((l) => l.tanggal !== data.tanggal); return info;
     default: throw new Error('aksi ' + action);
   }
 }
@@ -174,8 +182,12 @@ function handle(action, data) {
   await page.getByText('Presensi hari ini sudah lengkap').waitFor(); step('checkout selesai');
   await page.click('nav >> text=Riwayat');
   await page.getByText('Rab, 07 Okt 2026').waitFor(); step('riwayat');
+  await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed += 1; window.__report = document.querySelector('.report')?.textContent; }; });
+  await page.click('text=Cetak laporan / PDF'); await page.waitForFunction(() => window.__printed === 1);
+  assert((await page.evaluate(() => window.__report)).includes('Catatan kemarin'), 'laporan tanpa logbook'); step('cetak laporan peserta (presensi + logbook)');
   await page.click('nav >> text=Logbook');
   assert((await page.getAttribute('input[type=date]', 'min')) === '2026-10-06', 'min tanggal logbook salah');
+  assert((await page.locator('.report').count()) === 0, 'laporan cetak tidak dibersihkan setelah pindah tab');
   await page.fill('textarea', 'Input data pemilih di sistem');
   await page.click('text=Simpan Logbook');
   await page.getByRole('cell', { name: 'Input data pemilih di sistem' }).waitFor(); step('logbook simpan');
@@ -247,7 +259,14 @@ function handle(action, data) {
   const head = csv.replace(/^﻿/, '').split('\r\n')[0];
   assert(head.startsWith('Tanggal;Nama;') && head.includes('Akurasi Masuk (m)') && head.includes('Lat Pulang') && head.includes('Akurasi Pulang (m)'), 'kolom csv harian kurang: ' + head);
   step('export csv ' + d.suggestedFilename());
-  await page.click('nav >> text=Rekap Bulanan'); await page.getByRole('cell', { name: 'Ani' }).waitFor();
+  await page.getByRole('button', { name: 'Koreksi presensi Budi' }).click();
+  const dlg = page.locator('dialog.modal');
+  await dlg.getByRole('button', { name: 'Simpan koreksi' }).click(); await dlg.getByText('Jam masuk wajib diisi.').waitFor();
+  await dlg.getByLabel('Jam masuk').fill('07:20'); await dlg.getByLabel('Jam pulang').fill('16:00'); await dlg.getByLabel('Alasan koreksi').fill('HP rusak');
+  assert((await scrollWidth()) <= 390, 'scroll horizontal di dialog koreksi');
+  await dlg.getByRole('button', { name: 'Simpan koreksi' }).click(); await dlg.waitFor({ state: 'detached' });
+  assert(koreksi.email === 'b@gmail.com' && koreksi.tanggal === '2026-10-07' && koreksi.jam_pulang === '16:00' && koreksi.alasan === 'HP rusak', 'payload koreksi salah'); step('admin: koreksi presensi');
+  await page.click('nav >> text=Rekap'); await page.getByRole('cell', { name: 'Ani' }).waitFor();
   await page.getByText(/akhir pekan/).waitFor(); await page.getByText(/hari ini belum dihitung/).waitFor(); step('rekap + catatan akhir pekan/hari ini');
   const dl2 = page.waitForEvent('download'); await page.click('text=Export CSV'); const d2 = await dl2;
   const head2 = fs.readFileSync(await d2.path(), 'utf8').replace(/^﻿/, '').split('\r\n')[0];
@@ -264,7 +283,7 @@ function handle(action, data) {
   me0 = count('me');
   await away(10 * 1000);
   assert((await page.inputValue('input[type=month]')) === '2026-08' && count('me') === me0, 'tab/bulan rekap direset setelah background singkat');
-  assert(await page.locator('nav.tabs button.active', { hasText: 'Rekap Bulanan' }).count() === 1, 'tab aktif berpindah'); step('foreground: background singkat tidak mereset tab Rekap + filter bulan');
+  assert(await page.locator('nav.tabs button.active', { hasText: 'Rekap' }).count() === 1, 'tab aktif berpindah'); step('foreground: background singkat tidak mereset tab Rekap + filter bulan');
   await page.click('nav >> text=Peserta'); await page.getByText('Ganti email peserta: nonaktifkan baris lama (dan isi tanggal selesai), lalu tambah peserta baru.').waitFor(); step('peserta: petunjuk ganti email'); await page.getByRole('button', { name: 'Edit' }).click();
   if ((await page.inputValue('input[type=email]')) !== 'ani@gmail.com') throw new Error('edit tidak isi form');
   await page.getByText('Mode edit: ani@gmail.com').waitFor();
@@ -291,13 +310,26 @@ function handle(action, data) {
   await page.evaluate(() => window.__toMidnight());
   me0 = count('me'); await away(6000); await waitMe(me0, 'ganti hari tanpa form kotor tidak memuat ulang'); step('foreground: ganti hari (6 detik) + bersih → muat ulang');
   await page.click('nav >> text=Logbook'); await page.getByRole('cell', { name: '=cmd' }).waitFor(); step('admin logbook (teks tidak dieksekusi)');
+  await toTab('Info'); await page.getByText('Belum ada pengumuman.').waitFor();
+  await page.getByLabel('Judul').fill('Apel pagi'); await page.getByLabel('Isi pengumuman').fill('Kumpul di halaman');
+  await page.click('text=Kirim pengumuman'); await page.locator('.info-item', { hasText: 'Apel pagi' }).waitFor();
+  await page.getByLabel('Tanggal libur').fill('2026-10-07'); await page.getByLabel('Keterangan').fill('Cuti bersama');
+  await page.click('text=Tambah hari libur'); await page.locator('.item', { hasText: 'Cuti bersama' }).waitFor();
+  assert((await scrollWidth()) <= 390, 'scroll horizontal di Info');
+  await toTab('Dasbor'); await page.getByText('Hari ini libur').waitFor(); step('admin: pengumuman + hari libur');
+  role = 'peserta'; absensi = null; await page.reload(); await page.getByText('Kumpul di halaman').waitFor(); await page.getByText('Hari ini libur').waitFor(); step('peserta melihat pengumuman + libur');
+  role = 'admin'; versi = undefined; await page.reload(); await page.getByText('Dasbor Admin').waitFor();
+  assert((await page.locator('nav.tabs button').count()) === 5, 'tab Info tampil di backend lama');
+  await toTab('Harian'); await page.getByText('1 hadir dari 2 peserta').waitFor();
+  assert((await page.getByRole('button', { name: /Koreksi/ }).count()) === 0, 'tombol Koreksi tampil di backend lama'); step('backend lama: fitur baru tersembunyi, sisanya jalan');
+  versi = 2;
 
   // (c) Tidak ada form kotor, di tab Rekap: hilang ≥5 menit → dimuat ulang tapi tetap di tab Rekap (filter tidak dipertahankan)
-  await page.click('nav >> text=Rekap Bulanan'); await page.getByRole('cell', { name: 'Ani' }).waitFor();
+  await page.click('nav >> text=Rekap'); await page.getByRole('cell', { name: 'Ani' }).waitFor();
   me0 = count('me');
   await away(6 * MIN); await waitMe(me0, 'app tidak dimuat ulang setelah 5 menit di background tanpa form kotor');
   await page.getByRole('cell', { name: 'Ani' }).waitFor();
-  assert((await activeTab()) === 'Rekap Bulanan', 'tab Rekap tidak dipertahankan: ' + await activeTab());
+  assert((await activeTab()) === 'Rekap', 'tab Rekap tidak dipertahankan: ' + await activeTab());
   assert((await page.inputValue('input[type=month]')) === '2026-10', 'filter bulan seharusnya kembali ke bawaan');
   step('foreground: bersih + ≥5 menit → muat ulang, tetap di tab Rekap');
   // (d) Token kedaluwarsa → login

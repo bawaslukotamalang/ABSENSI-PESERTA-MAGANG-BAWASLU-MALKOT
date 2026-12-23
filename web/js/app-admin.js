@@ -1,16 +1,22 @@
 import { api } from './api.js';
-import { h, toast, setBusy, link, thumb, monthOf, formatTanggal, table, badge, tabs, loadInto, stats, formatBulan, formatJam, formatFlags, empty } from './ui.js';
+import { h, toast, setBusy, link, thumb, monthOf, formatTanggal, table, badge, tabs, loadInto, stats, formatBulan, formatJam, formatFlags, empty, searchTable } from './ui.js';
 import { toCsv, downloadCsv } from './csv.js';
 import { renderDasborAdmin } from './dashboard.js';
 import { withBusy, setDirty } from './busy.js';
+import { bukaKoreksi } from './koreksi.js';
+import { renderInfo } from './admin-info.js';
+
+/** Koreksi, libur, dan pengumuman butuh backend versi 2; disembunyikan bila Apps Script belum diperbarui. */
+const fiturBaru = (me) => Number(me.versi) >= 2;
 
 export function mountAdmin(main, me, initialTab) {
   return tabs(main, [
     { id: 'dasbor', label: 'Dasbor', render: (el) => renderDasborAdmin(el, me) },
     { id: 'harian', label: 'Harian', render: (el) => renderHarian(el, me) },
-    { id: 'rekap', label: 'Rekap Bulanan', render: (el) => renderRekap(el, me) },
+    { id: 'rekap', label: 'Rekap', render: (el) => renderRekap(el, me) },
     { id: 'peserta', label: 'Peserta', render: (el) => renderPeserta(el) },
     { id: 'logbook', label: 'Logbook', render: (el) => renderLogbook(el, me) },
+    ...(fiturBaru(me) ? [{ id: 'info', label: 'Info', render: (el) => renderInfo(el, me) }] : []),
   ], initialTab);
 }
 
@@ -56,6 +62,7 @@ function mapsUrl(lat, lng) {
 }
 
 function renderHarian(el, me) {
+  let dialog = null;
   const tanggal = h('input', { type: 'date', value: me.today, max: me.today });
   const out = h('div');
   const exp = exporter(HARIAN_CSV, (day) => `presensi-${day}.csv`);
@@ -76,22 +83,24 @@ function renderHarian(el, me) {
         ['Sakit', rows.filter((r) => r.absensi?.status === 'Sakit').length, 'bad'],
         ['Belum absen', rows.filter((r) => !r.absensi).length],
       ]),
-      table([
+      searchTable([
         { label: 'Nama', cls: 'c-title', render: (r) => h('div', {}, r.nama, h('div', { class: 'muted small' }, r.instansi)) },
         { label: 'Status', cls: 'c-side', render: (r) => h('div', {}, badge(r.absensi?.status), r.absensi?.catatan ? h('div', { class: 'muted small' }, r.absensi.catatan) : null) },
         { label: 'Mode', render: (r) => r.absensi?.mode || '' },
         { label: 'Masuk', render: (r) => formatJam(r.absensi?.jam_masuk) },
         { label: 'Pulang', render: (r) => formatJam(r.absensi?.jam_pulang) },
         { label: 'Jarak', render: (r) => (r.absensi?.jarak_masuk ? `${r.absensi.jarak_masuk} m` : '') },
-        { label: 'Perlu dicek', cls: 'c-sub', render: (r) => (r.absensi?.flags ? h('span', { class: 'warn small' }, formatFlags(r.absensi.flags)) : '') },
+        { label: 'Tanda', cls: 'c-sub', render: (r) => (r.absensi?.flags ? h('span', { class: 'warn small' }, formatFlags(r.absensi.flags)) : '') },
         { label: 'Bukti', cls: 'c-sub', render: (r) => h('div', { class: 'row' },
           thumb(r.absensi?.link_selfie_masuk, 'Masuk'), thumb(r.absensi?.link_selfie_pulang, 'Pulang'),
           link(r.absensi?.link_surat, 'Surat'), link(mapsUrl(r.absensi?.lat_masuk, r.absensi?.lng_masuk), 'Lokasi')) },
-      ], rows));
+        ...(fiturBaru(me) ? [{ label: '', cls: 'c-actions', render: (r) => h('button', { class: 'btn small', type: 'button', 'aria-label': `Koreksi presensi ${r.nama}`, onclick: () => { dialog = bukaKoreksi(r, day, load); } }, 'Koreksi') }] : []),
+      ], rows, ['nama', 'instansi']));
   };
   tanggal.addEventListener('change', load);
   el.append(toolbar(h('label', {}, 'Tanggal', tanggal), exp.button), out);
   load();
+  return () => dialog?.close();
 }
 
 /* ---------------- Rekap ---------------- */
@@ -119,8 +128,8 @@ function renderRekap(el, me) {
     exp.set(data, bulan);
     return h('div', {},
       h('h3', {}, `Rekap Presensi Magang Bawaslu Malang, ${formatBulan(bulan)}`),
-      h('p', { class: 'muted small' }, 'Hari kerja = Senin–Jumat dalam periode magang sampai hari ini. Hadir bisa termasuk kerja di akhir pekan. Tanpa Ket. = hari kerja tanpa catatan presensi (hari ini belum dihitung).'),
-      table(REKAP_COLS, data));
+      h('p', { class: 'muted small' }, `Hari kerja = Senin–Jumat dalam periode magang sampai hari ini. Hadir bisa termasuk kerja di akhir pekan. ${fiturBaru(me) ? 'Hari libur di tab Info tidak dihitung. ' : ''}Tanpa Ket. = hari kerja tanpa catatan presensi (hari ini belum dihitung).`),
+      searchTable(REKAP_COLS, data, ['nama', 'instansi']));
   };
   month.addEventListener('change', load);
   el.append(toolbar(h('label', {}, 'Bulan', month), exp.button,
@@ -170,14 +179,14 @@ function renderPeserta(el) {
     listLoaded = true;
     saveBtn.disabled = false;
     return rows.length
-    ? table([
+    ? searchTable([
       { label: 'Nama', key: 'nama', cls: 'c-title' }, { label: 'Email', key: 'email', cls: 'c-sub muted' }, { label: 'Instansi', key: 'instansi', cls: 'c-sub muted' },
       { label: 'Periode', cls: 'c-sub muted', render: (p) => [p.tanggal_mulai, p.tanggal_selesai].map((t) => (t ? formatTanggal(t).split(', ').pop() : '...')).join(' – ') },
       { label: 'Status', cls: 'c-side', render: (p) => badge(p.aktif === 'Y' ? 'Aktif' : 'Nonaktif') },
       { label: '', cls: 'c-actions', render: (p) => h('div', { class: 'row' },
         h('button', { class: 'btn small', type: 'button', onclick: () => { fill(p); window.scrollTo({ top: 0, behavior: 'smooth' }); } }, 'Edit'),
         h('button', { class: 'btn small', type: 'button', onclick: (ev) => toggleAktif(p, ev.currentTarget) }, p.aktif === 'Y' ? 'Nonaktifkan' : 'Aktifkan')) },
-    ], rows)
+    ], rows, ['nama', 'instansi', 'email'], 'Cari nama, instansi, atau email')
     : empty('Belum ada peserta.');
   };
 

@@ -12,13 +12,16 @@ function afterUpload_(file, fn) {
 function handleMe_(ctx) {
   var c = ctx.config;
   var out = {
-    email: ctx.user.email, nama: ctx.user.nama, role: ctx.user.role,
+    versi: 2, // frontend menyembunyikan fitur baru bila backend belum diperbarui
+    libur: listLibur_(),
+    email: ctx.user.email, nama: ctx.user.nama, instansi: ctx.user.instansi || '', role: ctx.user.role,
     today: ctx.now.tanggal, jam: ctx.now.jam,
     config: { jamMasuk: c.jamMasuk, batasTelat: c.batasTelat, radiusMeter: c.radiusMeter, batasEditLogbookHari: c.batasEditLogbookHari }
   };
   if (ctx.user.role === 'peserta') {
     var row = findAbsensi_(ctx.user.email, ctx.now.tanggal);
     out.absensiHariIni = row ? stripRow_(row) : null;
+    out.pengumuman = listPengumuman_().filter(function (p) { return p.sampai >= ctx.now.tanggal; });
   }
   return out;
 }

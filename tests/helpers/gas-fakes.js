@@ -36,6 +36,7 @@ function fakeSheet(name) {
       rawWrites.push(Array.from(r, String));
       rows.push(stored(r));
     },
+    deleteRow: (n) => { rows.splice(n - 1, 1); },
     getLastRow: () => rows.length,
     getMaxRows: () => maxRows,
     insertRowsAfter: (after, howMany) => { if (after <= maxRows) maxRows += howMany; },

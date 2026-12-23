@@ -5,7 +5,7 @@ const { createGas } = require('./helpers/gas-fakes');
 test('setupSheets membuat semua sheet + config default', () => {
   const gas = createGas();
   gas.ctx.setupSheets();
-  assert.deepEqual(Object.keys(gas.sheets).sort(), ['Absensi', 'Admin', 'Config', 'Logbook', 'Peserta']);
+  assert.deepEqual(Object.keys(gas.sheets).sort(), ['Absensi', 'Admin', 'Config', 'Libur', 'Logbook', 'Pengumuman', 'Peserta']);
   assert.deepEqual(gas.sheets.Absensi.rows[0].slice(0, 3), ['id', 'email', 'tanggal']);
   assert.equal(gas.sheets.Config.rows.length, 10);
 });

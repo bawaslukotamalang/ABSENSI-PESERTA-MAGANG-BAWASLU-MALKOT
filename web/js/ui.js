@@ -38,6 +38,7 @@ export const ICONS = {
   logbook: 'M6 3h11a2 2 0 012 2v16H7a2 2 0 01-2-2V4a1 1 0 011-1zM5 18a2 2 0 012-2h12M9 8h6',
   harian: 'M4 6h16v15H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4',
   rekap: 'M4 20h16M7 16v-5M12 16V5M17 16V9',
+  info: 'M4 10v4h3l8 5V5L7 10zM18.5 9a4 4 0 010 6',
   peserta: 'M9 11a3 3 0 100-6 3 3 0 000 6zM3 20v-1a5 5 0 0110 0v1M16 11a2.5 2.5 0 100-5M18 14.5a4 4 0 013 4V20',
 };
 
@@ -149,7 +150,7 @@ export function formatJam(jam) {
   return String(jam ?? '').slice(0, 5);
 }
 
-const FLAG_TEKS = { AKURASI_RENDAH: 'Akurasi GPS rendah' };
+const FLAG_TEKS = { AKURASI_RENDAH: 'Akurasi GPS rendah', KOREKSI_ADMIN: 'Dikoreksi admin' };
 /** Kode flag backend → teks yang mudah dibaca; kode tak dikenal ditampilkan apa adanya. */
 export function formatFlags(flags) {
   return String(flags ?? '').split(',').filter(Boolean).map((f) => {
@@ -157,6 +158,30 @@ export function formatFlags(flags) {
     const teks = FLAG_TEKS[kode];
     return teks ? teks + (kode === f.trim() ? '' : ' (pulang)') : f.trim();
   }).join(', ');
+}
+
+/** Tabel dengan kotak cari di atasnya (hanya bila datanya cukup banyak). keys: kolom yang dicari. */
+export function searchTable(columns, rows, keys, label = 'Cari nama atau instansi') {
+  if (rows.length <= 5) return table(columns, rows);
+  const input = h('input', { type: 'search', placeholder: label, 'aria-label': label });
+  const out = h('div', {}, table(columns, rows));
+  const info = h('p', { class: 'muted small', 'aria-live': 'polite' });
+  input.addEventListener('input', () => {
+    const q = input.value.trim().toLowerCase();
+    const found = rows.filter((r) => keys.some((k) => String(r[k] ?? '').toLowerCase().includes(q)));
+    info.textContent = q ? `${found.length} dari ${rows.length} peserta` : '';
+    out.replaceChildren(found.length ? table(columns, found) : empty('Tidak ada yang cocok.'));
+  });
+  return h('div', {}, h('div', { class: 'search no-print' }, input, info), out);
+}
+
+/** Dialog form. Mengembalikan elemen <dialog> yang sudah terbuka; elemen dibuang otomatis saat ditutup. */
+export function modal(title, ...children) {
+  const dlg = h('dialog', { class: 'modal', 'aria-label': title }, h('h3', {}, title), ...children);
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+  return dlg;
 }
 
 export function empty(text) {

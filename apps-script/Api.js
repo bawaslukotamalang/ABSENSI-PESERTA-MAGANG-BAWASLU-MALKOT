@@ -31,7 +31,13 @@ function handlers_() {
     'admin.rekap': { role: 'admin', fn: handleAdminRekap_ },
     'admin.peserta.list': { role: 'admin', fn: handleAdminPesertaList_ },
     'admin.peserta.save': { role: 'admin', fn: handleAdminPesertaSave_ },
-    'admin.logbook': { role: 'admin', fn: handleAdminLogbook_ }
+    'admin.logbook': { role: 'admin', fn: handleAdminLogbook_ },
+    'admin.absensi.koreksi': { role: 'admin', fn: handleAdminKoreksi_ },
+    'admin.info': { role: 'admin', fn: handleAdminInfo_ },
+    'admin.libur.save': { role: 'admin', fn: handleAdminLiburSave_ },
+    'admin.libur.delete': { role: 'admin', fn: handleAdminLiburDelete_ },
+    'admin.pengumuman.add': { role: 'admin', fn: handleAdminPengumumanAdd_ },
+    'admin.pengumuman.delete': { role: 'admin', fn: handleAdminPengumumanDelete_ }
   };
 }
 

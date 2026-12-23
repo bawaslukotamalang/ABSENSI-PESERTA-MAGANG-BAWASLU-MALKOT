@@ -289,6 +289,70 @@ function validatePeserta(input) {
   };
 }
 
+/* ---------- Koreksi admin, hari libur, pengumuman ---------- */
+
+function validateKoreksi(input, peserta, today) {
+  if (!peserta) return fail_('Peserta tidak ditemukan.');
+  if (!isValidDate(input.tanggal)) return fail_('Tanggal tidak valid.');
+  if (input.tanggal > today) return fail_('Presensi tidak bisa dikoreksi untuk tanggal yang akan datang.');
+  if ((peserta.tanggal_mulai && input.tanggal < peserta.tanggal_mulai) || (peserta.tanggal_selesai && input.tanggal > peserta.tanggal_selesai)) {
+    return fail_('Tanggal di luar periode magang peserta.');
+  }
+  if (CORE_STATUS.indexOf(input.status) < 0) return fail_('Status tidak valid.');
+  var alasan = sanitizeText(input.alasan, 300);
+  if (alasan.length < 5) return fail_('Alasan koreksi minimal 5 karakter.');
+  if (input.status !== 'Masuk') return { ok: true, status: input.status, mode: '', jamMasuk: '', jamPulang: '', alasan: alasan };
+
+  if (CORE_MODE.indexOf(input.mode) < 0) return fail_('Pilih mode WFO atau WFH.');
+  var jam = /^([01]\d|2[0-3]):[0-5]\d$/;
+  var masuk = String(input.jam_masuk || '');
+  var pulang = String(input.jam_pulang || '');
+  if (!jam.test(masuk)) return fail_('Jam masuk wajib diisi (HH:mm).');
+  if (pulang && !jam.test(pulang)) return fail_('Jam pulang tidak valid (HH:mm).');
+  if (pulang && pulang <= masuk) return fail_('Jam pulang harus setelah jam masuk.');
+  return { ok: true, status: 'Masuk', mode: input.mode, jamMasuk: masuk, jamPulang: pulang, alasan: alasan };
+}
+
+/**
+ * Baris Absensi hasil koreksi (v = hasil validateKoreksi). Bukti lama (selfie, lokasi, surat) dipertahankan,
+ * dan nilai semula dicatat di kolom catatan supaya setiap koreksi bisa ditelusuri.
+ */
+function applyKoreksi(existing, v, admin, today) {
+  var row = {};
+  Object.keys(existing || {}).forEach(function (k) { row[k] = existing[k]; });
+  // Menit tidak diubah → pertahankan detik aslinya (berpengaruh ke hitungan telat).
+  var jam = function (baru, lama) { return !baru ? '' : (String(lama || '').slice(0, 5) === baru ? lama : baru + ':00'); };
+  var semula = !existing ? 'belum absen'
+    : existing.status + (existing.status === 'Masuk' ? ' ' + (existing.mode || '-') + ' ' + (existing.jam_masuk || '-') + ' s/d ' + (existing.jam_pulang || '-') : '');
+  row.jam_masuk = jam(v.jamMasuk, existing && existing.jam_masuk);
+  row.jam_pulang = jam(v.jamPulang, existing && existing.jam_pulang);
+  row.status = v.status;
+  row.mode = v.mode;
+  var flags = row.flags ? row.flags.split(',') : [];
+  if (flags.indexOf('KOREKSI_ADMIN') < 0) flags.push('KOREKSI_ADMIN');
+  row.flags = flags.join(',');
+  var jejak = '[Dikoreksi ' + admin + ', ' + today + ': ' + v.alasan + ' (semula ' + semula + ')]';
+  row.catatan = (row.catatan ? row.catatan + ' ' : '') + jejak;
+  return row;
+}
+
+function validateLibur(input) {
+  if (!isValidDate(input.tanggal)) return fail_('Tanggal libur tidak valid.');
+  var ket = sanitizeText(input.keterangan, 100);
+  if (ket.length < 3) return fail_('Keterangan libur minimal 3 karakter.');
+  return { ok: true, libur: { tanggal: input.tanggal, keterangan: ket } };
+}
+
+function validatePengumuman(input, today) {
+  var judul = sanitizeText(input.judul, 100);
+  if (judul.length < 3) return fail_('Judul pengumuman minimal 3 karakter.');
+  var isi = sanitizeText(input.isi, 1000);
+  if (isi.length < 5) return fail_('Isi pengumuman minimal 5 karakter.');
+  if (!isValidDate(input.sampai)) return fail_('Tanggal akhir tayang tidak valid.');
+  if (input.sampai < today) return fail_('Tanggal akhir tayang sudah lewat.');
+  return { ok: true, pengumuman: { judul: judul, isi: isi, sampai: input.sampai } };
+}
+
 /* ---------- Rekap ---------- */
 
 function monthBounds(bulan) {
@@ -313,8 +377,11 @@ function workdaysInRange(start, end) {
   return out;
 }
 
-function buildRekap(pesertaList, absensiRows, bulan, today, batasTelat) {
+/** libur (opsional): daftar tanggal 'yyyy-MM-dd' yang tidak dihitung sebagai hari kerja. */
+function buildRekap(pesertaList, absensiRows, bulan, today, batasTelat, libur) {
   var b = monthBounds(bulan);
+  var isLibur = {};
+  (libur || []).forEach(function (t) { isLibur[t] = true; });
   // Kelompokkan baris absensi per email (huruf kecil) sekali saja, bukan filter per peserta.
   var byEmail = {};
   absensiRows.forEach(function (row) {
@@ -330,7 +397,7 @@ function buildRekap(pesertaList, absensiRows, bulan, today, batasTelat) {
       var email = String(p.email).toLowerCase().trim();
       var start = [b.first, p.tanggal_mulai || b.first].sort()[1];
       var end = [b.last, p.tanggal_selesai || b.last, today].sort()[0];
-      var hariKerja = workdaysInRange(start, end);
+      var hariKerja = workdaysInRange(start, end).filter(function (d) { return !isLibur[d]; });
       var tercatat = {};
       var r = { email: email, nama: p.nama, instansi: p.instansi || '', hariKerja: hariKerja.length,
         hadir: 0, wfo: 0, wfh: 0, izin: 0, sakit: 0, telat: 0, tanpaKeterangan: 0 };

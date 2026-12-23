@@ -42,6 +42,7 @@ Jalankan setelah deploy backend dan frontend. Pakai minimal 1 HP Android (Chrome
 
 ## Peserta — Riwayat & Logbook
 - [ ] Riwayat bulan ini tampil sesuai data.
+- [ ] Riwayat → Cetak laporan / PDF di Android dan iPhone: berisi presensi dan kegiatan logbook, tidak kosong.
 - [ ] Simpan logbook hari ini, lalu simpan lagi di tanggal yang sama: data ter-update, tidak dobel.
 - [ ] Logbook untuk tanggal yang sudah lewat batas edit ditolak.
 
@@ -54,6 +55,9 @@ Jalankan setelah deploy backend dan frontend. Pakai minimal 1 HP Android (Chrome
 - [ ] Cetak / PDF menampilkan tabel rekap tanpa tombol dan menu.
 - [ ] Cetak Rekap ke PDF dengan kertas A4 landscape: tabel muat dan terbaca.
 - [ ] Tambah peserta baru lalu login dengan akun itu berhasil. Edit menjadi nonaktif lalu login lagi ditolak.
+- [ ] Koreksi: isi jam pulang peserta yang lupa absen; selfie lama tetap ada, alasan dan nilai semula tercatat di kolom `catatan`.
+- [ ] Info: tambah hari libur, lalu pastikan "Hari Kerja" di Rekap berkurang; hapus lagi dan angkanya kembali.
+- [ ] Info: pengumuman tampil di dasbor peserta setelah peserta membuka ulang aplikasi.
 - [ ] Logbook: filter per peserta berjalan, dan Export CSV berjalan.
 - [ ] Screen reader (TalkBack/VoiceOver) membacakan pesan toast.
 
