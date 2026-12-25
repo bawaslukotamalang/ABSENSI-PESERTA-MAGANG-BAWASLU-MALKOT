@@ -53,7 +53,7 @@ Pakai akun Google milik kantor/admin (bukan akun pribadi peserta), karena semua 
 
 **Update kode backend:** tempel perubahan di editor, lalu buka **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. Dengan cara ini URL-nya tetap sama. Jangan pakai "New deployment", karena URL-nya akan berubah.
 
-**Update ke versi 2 (koreksi presensi, hari libur, pengumuman):** file yang berubah adalah `Core`, `Repo`, `Setup`, `Api`, `HandlersPeserta`, dan `HandlersAdmin`. Sheet `Libur` dan `Pengumuman` dibuat otomatis saat pertama kali dipakai. Sebelum backend diperbarui, frontend menyembunyikan tab Info dan tombol Koreksi.
+**Update ke versi 3 (koreksi presensi, hari libur, pengumuman, rekap per peserta):** file yang berubah adalah `Core`, `Repo`, `Setup`, `Api`, `HandlersPeserta`, dan `HandlersAdmin`. Sheet `Libur` dan `Pengumuman` dibuat otomatis saat pertama kali dipakai. Sebelum backend diperbarui, frontend menyembunyikan tab Info dan tombol Koreksi, dan unduhan rekap per peserta hanya berisi ringkasan CSV.
 
 ## Deploy frontend
 

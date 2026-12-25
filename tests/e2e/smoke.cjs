@@ -26,7 +26,7 @@ let role = 'peserta';
 let absensi = null;
 let commitThenReject = true; // sekali: check-in tersimpan tapi responsnya ditolak (meniru retry setelah request yang sebenarnya sukses)
 let htmlForMe = false; // sekali-sekali: 'me' dijawab HTML (mis. halaman login Apps Script) untuk menguji deployment salah setting
-let versi = 2; // undefined = Apps Script lama (fitur baru harus tersembunyi)
+let versi = 3; // undefined = Apps Script lama (fitur baru harus tersembunyi)
 const info = { libur: [], pengumuman: [] };
 let koreksi = null;
 let delayCheckinMs = 0; // tahan respons check-in supaya double submit bisa diuji
@@ -60,6 +60,7 @@ function handle(action, data) {
     case 'admin.rekap':
       if (data.bulan === '2026-09') throw new UserErr('Rekap bulan ini gagal dimuat.');
       return [{ email: 'ani@gmail.com', nama: 'Ani', instansi: 'UB', hariKerja: 5, hadir: 4, wfo: 3, wfh: 1, izin: 0, sakit: 1, telat: 1, tanpaKeterangan: 0 }];
+    case 'admin.rekap.peserta': return { rekap: handle('admin.rekap', data)[0], rincian: [{ tanggal: '2026-10-07', status: 'Masuk', mode: 'WFO', jam_masuk: '07:15:00', jam_pulang: '', telat: '', flags: 'KOREKSI_ADMIN', catatan: '', kegiatan: 'Rincian kegiatan Ani' }] };
     case 'admin.peserta.list': return [{ email: 'ani@gmail.com', nama: 'Ani', instansi: 'UB', aktif: 'Y', tanggal_mulai: '2026-09-01', tanggal_selesai: '2026-12-31' }];
     case 'admin.peserta.save': return data;
     case 'admin.logbook': return [{ tanggal: '2026-10-07', nama: 'Ani', email: 'ani@gmail.com', kegiatan: '=cmd', link_lampiran: '' }];
@@ -266,20 +267,27 @@ function handle(action, data) {
   assert((await scrollWidth()) <= 390, 'scroll horizontal di dialog koreksi');
   await dlg.getByRole('button', { name: 'Simpan koreksi' }).click(); await dlg.waitFor({ state: 'detached' });
   assert(koreksi.email === 'b@gmail.com' && koreksi.tanggal === '2026-10-07' && koreksi.jam_pulang === '16:00' && koreksi.alasan === 'HP rusak', 'payload koreksi salah'); step('admin: koreksi presensi');
-  await page.click('nav >> text=Rekap'); await page.getByRole('cell', { name: 'Ani' }).waitFor();
+  await page.click('nav >> text=Rekap'); await page.getByRole('cell', { name: 'Ani', exact: true }).waitFor();
   await page.getByText(/akhir pekan/).waitFor(); await page.getByText(/hari ini belum dihitung/).waitFor(); step('rekap + catatan akhir pekan/hari ini');
   const dl2 = page.waitForEvent('download'); await page.click('text=Export CSV'); const d2 = await dl2;
   const head2 = fs.readFileSync(await d2.path(), 'utf8').replace(/^﻿/, '').split('\r\n')[0];
   assert(head2.startsWith('Nama;Email;'), 'csv rekap tanpa kolom Email: ' + head2); step('export csv rekap + Email');
+  const dl3 = page.waitForEvent('download'); await page.getByRole('button', { name: 'Download CSV Ani' }).click(); const d3 = await dl3;
+  const csv3 = fs.readFileSync(await d3.path(), 'utf8');
+  assert(d3.suggestedFilename() === 'rekap-2026-10-ani.csv' && csv3.includes('Hadir;4') && csv3.includes('Rincian kegiatan Ani') && csv3.includes('Dikoreksi admin'), 'csv per peserta salah: ' + csv3);
+  await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed += 1; }; });
+  await page.getByRole('button', { name: 'Download PDF Ani' }).click(); await page.waitForFunction(() => window.__printed === 1);
+  assert((await page.locator('.report').textContent()).includes('4 hadir dari 5 hari kerja'), 'pdf per peserta tanpa ringkasan');
+  await page.click('text=Cetak / PDF'); assert((await page.locator('.report').count()) === 0, 'cetak semua masih membawa laporan satu peserta'); step('rekap per peserta: CSV + PDF');
   // Export tidak boleh memakai data bulan lain saat muat gagal
   await page.fill('input[type=month]', '2026-09');
   await page.locator('p.error', { hasText: 'Rekap bulan ini gagal dimuat.' }).waitFor();
   assert(await page.getByRole('button', { name: 'Export CSV' }).isDisabled(), 'Export CSV aktif walau muat gagal (data basi)'); step('export dinonaktifkan saat muat gagal');
   await page.fill('input[type=month]', '2026-10');
-  await page.getByRole('cell', { name: 'Ani' }).waitFor();
+  await page.getByRole('cell', { name: 'Ani', exact: true }).waitFor();
   assert(!(await page.getByRole('button', { name: 'Export CSV' }).isDisabled()), 'Export CSV tetap nonaktif setelah muat berhasil'); step('export aktif lagi setelah muat berhasil');
   // (b) Admin di tab Rekap dengan bulan non-default: hilang 10 detik tidak boleh mereset tab/filter
-  await page.fill('input[type=month]', '2026-08'); await page.getByRole('cell', { name: 'Ani' }).waitFor();
+  await page.fill('input[type=month]', '2026-08'); await page.getByRole('cell', { name: 'Ani', exact: true }).waitFor();
   me0 = count('me');
   await away(10 * 1000);
   assert((await page.inputValue('input[type=month]')) === '2026-08' && count('me') === me0, 'tab/bulan rekap direset setelah background singkat');
@@ -321,14 +329,16 @@ function handle(action, data) {
   role = 'admin'; versi = undefined; await page.reload(); await page.getByText('Dasbor Admin').waitFor();
   assert((await page.locator('nav.tabs button').count()) === 5, 'tab Info tampil di backend lama');
   await toTab('Harian'); await page.getByText('1 hadir dari 2 peserta').waitFor();
-  assert((await page.getByRole('button', { name: /Koreksi/ }).count()) === 0, 'tombol Koreksi tampil di backend lama'); step('backend lama: fitur baru tersembunyi, sisanya jalan');
-  versi = 2;
+  assert((await page.getByRole('button', { name: /Koreksi/ }).count()) === 0, 'tombol Koreksi tampil di backend lama'); 
+  await toTab('Rekap'); const dl4 = page.waitForEvent('download'); await page.getByRole('button', { name: 'Download CSV Ani' }).click();
+  assert(fs.readFileSync(await (await dl4).path(), 'utf8').includes('Hadir;4') && (await page.getByRole('button', { name: 'Download PDF Ani' }).count()) === 0, 'rekap per peserta di backend lama salah'); step('backend lama: fitur baru tersembunyi, sisanya jalan');
+  versi = 3;
 
   // (c) Tidak ada form kotor, di tab Rekap: hilang ≥5 menit → dimuat ulang tapi tetap di tab Rekap (filter tidak dipertahankan)
-  await page.click('nav >> text=Rekap'); await page.getByRole('cell', { name: 'Ani' }).waitFor();
+  await page.click('nav >> text=Rekap'); await page.getByRole('cell', { name: 'Ani', exact: true }).waitFor();
   me0 = count('me');
   await away(6 * MIN); await waitMe(me0, 'app tidak dimuat ulang setelah 5 menit di background tanpa form kotor');
-  await page.getByRole('cell', { name: 'Ani' }).waitFor();
+  await page.getByRole('cell', { name: 'Ani', exact: true }).waitFor();
   assert((await activeTab()) === 'Rekap', 'tab Rekap tidak dipertahankan: ' + await activeTab());
   assert((await page.inputValue('input[type=month]')) === '2026-10', 'filter bulan seharusnya kembali ke bawaan');
   step('foreground: bersih + ≥5 menit → muat ulang, tetap di tab Rekap');

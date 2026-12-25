@@ -4,6 +4,7 @@ import { toCsv, downloadCsv } from './csv.js';
 import { renderDasborAdmin } from './dashboard.js';
 import { withBusy, setDirty } from './busy.js';
 import { bukaKoreksi } from './koreksi.js';
+import { cetakRekapPeserta, buangLaporan } from './laporan.js';
 import { renderInfo } from './admin-info.js';
 
 /** Koreksi, libur, dan pengumuman butuh backend versi 2; disembunyikan bila Apps Script belum diperbarui. */
@@ -114,7 +115,37 @@ const REKAP_COLS = [
 // Ekspor menambahkan Email setelah Nama (tabel di layar tidak, supaya muat di HP).
 const REKAP_CSV = [REKAP_COLS[0], { label: 'Email', key: 'email' }, ...REKAP_COLS.slice(1)];
 
+const RINCIAN_CSV = [
+  { label: 'Tanggal', key: 'tanggal' }, { label: 'Status', key: 'status' }, { label: 'Mode', key: 'mode' },
+  { label: 'Jam Masuk', key: 'jam_masuk' }, { label: 'Jam Pulang', key: 'jam_pulang' }, { label: 'Telat', key: 'telat' },
+  { label: 'Kegiatan', key: 'kegiatan' }, { label: 'Tanda', key: 'tanda' }, { label: 'Catatan', key: 'catatan' },
+];
+
+/** CSV satu peserta: ringkasan sebulan di atas, lalu rincian per hari (bila ada). */
+function csvPeserta(r, bulan, rincian) {
+  const ringkasan = [{ k: 'Bulan', v: formatBulan(bulan) }, ...REKAP_CSV.map((c) => ({ k: c.label, v: r[c.key] }))];
+  const atas = toCsv(ringkasan, [{ label: 'Rekap Presensi Magang', key: 'k' }, { label: '', key: 'v' }]);
+  if (!rincian) return atas;
+  return `${atas}\r\n\r\n${toCsv(rincian.map((d) => ({ ...d, tanda: formatFlags(d.flags) })), RINCIAN_CSV)}`;
+}
+
 function renderRekap(el, me) {
+  let disposed = false;
+  const lengkap = Number(me.versi) >= 3; // rincian harian butuh backend versi 3; sebelumnya hanya ringkasan CSV
+  const unduh = async (btn, r, bulan, format) => {
+    setBusy(btn, true, '...');
+    try {
+      const data = lengkap ? await api('admin.rekap.peserta', { email: r.email, bulan }) : { rekap: r };
+      if (disposed) return;
+      if (format === 'pdf') cetakRekapPeserta(data, bulan);
+      else downloadCsv(`rekap-${bulan}-${r.nama.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`, csvPeserta(data.rekap, bulan, data.rincian));
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setBusy(btn, false);
+    }
+  };
+  const tombolUnduh = (r, bulan, format) => h('button', { class: 'btn small', type: 'button', 'aria-label': `Download ${format.toUpperCase()} ${r.nama}`, onclick: (ev) => unduh(ev.currentTarget, r, bulan, format) }, format.toUpperCase());
   const month = h('input', { type: 'month', value: monthOf(me.today), max: monthOf(me.today) });
   const out = h('div');
   const exp = exporter(REKAP_CSV, (bulan) => `rekap-${bulan}.csv`);
@@ -129,12 +160,13 @@ function renderRekap(el, me) {
     return h('div', {},
       h('h3', {}, `Rekap Presensi Magang Bawaslu Malang, ${formatBulan(bulan)}`),
       h('p', { class: 'muted small' }, `Hari kerja = Senin–Jumat dalam periode magang sampai hari ini. Hadir bisa termasuk kerja di akhir pekan. ${fiturBaru(me) ? 'Hari libur di tab Info tidak dihitung. ' : ''}Tanpa Ket. = hari kerja tanpa catatan presensi (hari ini belum dihitung).`),
-      searchTable(REKAP_COLS, data, ['nama', 'instansi']));
+      searchTable([...REKAP_COLS, { label: 'Download', cls: 'c-actions', render: (r) => h('div', { class: 'row' }, tombolUnduh(r, bulan, 'csv'), lengkap ? tombolUnduh(r, bulan, 'pdf') : null) }], data, ['nama', 'instansi']));
   };
   month.addEventListener('change', load);
   el.append(toolbar(h('label', {}, 'Bulan', month), exp.button,
-    h('button', { class: 'btn', type: 'button', onclick: () => window.print() }, 'Cetak / PDF')), out);
+    h('button', { class: 'btn', type: 'button', onclick: () => { buangLaporan(); window.print(); } }, 'Cetak / PDF')), out);
   load();
+  return () => { disposed = true; buangLaporan(); };
 }
 
 /* ---------------- Peserta ---------------- */

@@ -21,6 +21,21 @@ function handleAdminRekap_(ctx) {
     .sort(function (a, z) { return a.nama.localeCompare(z.nama); });
 }
 
+/** Ringkasan + rincian per hari satu peserta dalam satu bulan (untuk unduhan per peserta). */
+function handleAdminRekapPeserta_(ctx) {
+  var bulan = ctx.data.bulan, email = normEmail_(ctx.data.email);
+  requireMonth_(bulan);
+  var milik = function (r) { return normEmail_(r.email) === email; };
+  var peserta = readAll_(SHEETS.PESERTA).filter(milik)[0];
+  if (!peserta) throw userError_('Peserta tidak ditemukan.');
+  var absensi = readAll_(SHEETS.ABSENSI).filter(milik);
+  var libur = listLibur_();
+  var today = ctx.now.tanggal, batas = ctx.config.batasTelat;
+  var rekap = buildRekap([peserta], absensi, bulan, today, batas, libur.map(function (l) { return l.tanggal; }))[0];
+  if (!rekap) throw userError_('Tidak ada data peserta ini di bulan tersebut.');
+  return { rekap: rekap, rincian: buildRincian(peserta, absensi, readAll_(SHEETS.LOGBOOK).filter(milik), bulan, today, batas, libur) };
+}
+
 function handleAdminPesertaList_() {
   return readAll_(SHEETS.PESERTA).map(stripRow_).sort(function (a, z) { return a.nama.localeCompare(z.nama); });
 }

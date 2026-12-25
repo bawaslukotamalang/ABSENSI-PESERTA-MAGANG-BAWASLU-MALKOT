@@ -212,7 +212,7 @@ export function segmented(options, initial, onChange, label) {
 export function table(columns, rows) {
   return h('div', { class: 'table-wrap' },
     h('table', {},
-      h('thead', {}, h('tr', {}, columns.map((c) => h('th', {}, c.label)))),
+      h('thead', {}, h('tr', {}, columns.map((c) => h('th', { class: c.cls }, c.label)))),
       h('tbody', {}, rows.map((r) => h('tr', {}, columns.map((c) => h('td', { class: c.cls || 'c-num', 'data-label': c.label }, c.render ? c.render(r) : (r[c.key] ?? '')))))),
     ));
 }

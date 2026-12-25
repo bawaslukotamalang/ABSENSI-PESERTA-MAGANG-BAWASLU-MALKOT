@@ -90,8 +90,30 @@ test('instalasi lama tanpa sheet Libur/Pengumuman tetap jalan; sheet dibuat saat
   delete gas.sheets.Libur;
   delete gas.sheets.Pengumuman;
   const me = gas.call('me', ANI).data;
-  assert.deepEqual([me.versi, me.libur, me.pengumuman], [2, [], []]);
+  assert.deepEqual([me.versi, me.libur, me.pengumuman], [3, [], []]);
   assert.equal(gas.call('admin.rekap', ADMIN, { bulan: '2026-10' }).ok, true);
   assert.equal(gas.call('admin.libur.save', ADMIN, { tanggal: '2026-12-25', keterangan: 'Natal' }).data.libur.length, 1);
   assert.deepEqual(gas.sheets.Libur.rows[0], ['tanggal', 'keterangan']);
+});
+
+test('admin.rekap.peserta: rincian harian cocok dengan ringkasan dan hanya milik peserta itu', () => {
+  const gas = setupGas();
+  gas.sheets.Peserta.appendRow(['budi@gmail.com', 'Budi', 'UM', 'Y', '2026-10-05', '2026-12-31']);
+  koreksi(gas, { email: 'budi@gmail.com', tanggal: '2026-10-05' });
+  koreksi(gas, { tanggal: '2026-10-01', jam_masuk: '08:30' }); // telat
+  koreksi(gas, { tanggal: '2026-10-03' }); // Sabtu
+  gas.call('logbook.save', ANI, { tanggal: '2026-10-07', kegiatan: 'Input data pemilih' });
+  gas.call('admin.libur.save', ADMIN, { tanggal: '2026-10-05', keterangan: 'Cuti bersama' });
+  const { rekap, rincian } = gas.call('admin.rekap.peserta', ADMIN, { email: 'Ani@gmail.com', bulan: '2026-10' }).data;
+  assert.deepEqual(rincian.map((r) => [r.tanggal.slice(8), r.status]), [
+    ['01', 'Masuk'], ['02', 'Tanpa keterangan'], ['03', 'Masuk'], ['05', 'Libur (Cuti bersama)'], ['06', 'Tanpa keterangan'], ['07', 'Belum absen']]);
+  assert.equal(rincian[0].telat, 'Ya');
+  assert.equal(rincian[5].kegiatan, 'Input data pemilih');
+  assert.equal(rekap.hadir, rincian.filter((r) => r.status === 'Masuk').length);
+  assert.equal(rekap.tanpaKeterangan, rincian.filter((r) => r.status === 'Tanpa keterangan').length);
+  assert.deepEqual(rekap, gas.call('admin.rekap', ADMIN, { bulan: '2026-10' }).data.find((r) => r.nama === 'Ani'));
+  assert.equal(gas.call('admin.rekap.peserta', ADMIN, { email: 'budi@gmail.com', bulan: '2026-10' }).data.rincian[0].tanggal, '2026-10-05');
+  assert.match(gas.call('admin.rekap.peserta', ADMIN, { email: 'x@gmail.com', bulan: '2026-10' }).error, /tidak ditemukan/);
+  assert.match(gas.call('admin.rekap.peserta', ADMIN, { email: 'budi@gmail.com', bulan: '2026-09' }).error, /Tidak ada data/);
+  assert.equal(gas.call('admin.rekap.peserta', ANI, { email: 'ani@gmail.com', bulan: '2026-10' }).code, 'FORBIDDEN');
 });

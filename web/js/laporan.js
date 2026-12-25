@@ -24,7 +24,16 @@ export async function cetakLaporan(me, bulan, batal = () => false) {
   const rows = gabungLaporan(absensi, logbook);
   if (!rows.length) throw new Error('Belum ada presensi atau logbook di bulan ini.');
   const n = (s) => absensi.filter((r) => r.status === s).length;
-  const info = [['Nama', me.nama], ['Instansi', me.instansi], ['Bulan', formatBulan(bulan)], ['Ringkasan', `${n('Masuk')} hadir, ${n('Izin')} izin, ${n('Sakit')} sakit`]];
+  cetak(me, bulan, `${n('Masuk')} hadir, ${n('Izin')} izin, ${n('Sakit')} sakit`, rows);
+}
+
+/** Cetak rekap satu peserta dari data admin.rekap.peserta. */
+export function cetakRekapPeserta({ rekap: r, rincian }, bulan) {
+  cetak(r, bulan, `${r.hadir} hadir dari ${r.hariKerja} hari kerja (WFO ${r.wfo}, WFH ${r.wfh}), ${r.izin} izin, ${r.sakit} sakit, ${r.telat} telat, ${r.tanpaKeterangan} tanpa keterangan`, rincian);
+}
+
+function cetak(orang, bulan, ringkasan, rows) {
+  const info = [['Nama', orang.nama], ['Instansi', orang.instansi], ['Bulan', formatBulan(bulan)], ['Ringkasan', ringkasan]];
   buangLaporan();
   const report = h('section', { class: 'report' },
     h('h1', {}, 'Laporan Kegiatan Magang, Bawaslu Kota Malang'),

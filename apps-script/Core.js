@@ -377,6 +377,15 @@ function workdaysInRange(start, end) {
   return out;
 }
 
+/** Rentang tanggal yang dihitung: bulan ∩ periode magang ∩ sampai hari ini. */
+function rentangRekap_(p, bulan, today) {
+  var b = monthBounds(bulan);
+  return {
+    start: [b.first, p.tanggal_mulai || b.first].sort()[1],
+    end: [b.last, p.tanggal_selesai || b.last, today].sort()[0]
+  };
+}
+
 /** libur (opsional): daftar tanggal 'yyyy-MM-dd' yang tidak dihitung sebagai hari kerja. */
 function buildRekap(pesertaList, absensiRows, bulan, today, batasTelat, libur) {
   var b = monthBounds(bulan);
@@ -395,8 +404,8 @@ function buildRekap(pesertaList, absensiRows, bulan, today, batasTelat, libur) {
     })
     .map(function (p) {
       var email = String(p.email).toLowerCase().trim();
-      var start = [b.first, p.tanggal_mulai || b.first].sort()[1];
-      var end = [b.last, p.tanggal_selesai || b.last, today].sort()[0];
+      var rentang = rentangRekap_(p, bulan, today);
+      var start = rentang.start, end = rentang.end;
       var hariKerja = workdaysInRange(start, end).filter(function (d) { return !isLibur[d]; });
       var tercatat = {};
       var r = { email: email, nama: p.nama, instansi: p.instansi || '', hariKerja: hariKerja.length,
@@ -425,4 +434,40 @@ function buildRekap(pesertaList, absensiRows, bulan, today, batasTelat, libur) {
       return aktif || Object.keys(tercatat).length > 0 ? r : null;
     })
     .filter(function (r) { return r !== null; });
+}
+
+/**
+ * Rincian per hari satu peserta, dengan aturan yang sama seperti buildRekap: semua hari kerja dalam rentang,
+ * ditambah hari lain yang punya presensi atau logbook. absensiRows & logbookRows sudah milik peserta itu saja.
+ * liburRows: [{tanggal, keterangan}].
+ */
+function buildRincian(p, absensiRows, logbookRows, bulan, today, batasTelat, liburRows) {
+  var rentang = rentangRekap_(p, bulan, today);
+  var hari = {};
+  var ambil = function (t) {
+    if (!hari[t]) {
+      hari[t] = { tanggal: t, status: '', mode: '', jam_masuk: '', jam_pulang: '', telat: '', flags: '', catatan: '', kegiatan: '' };
+    }
+    return hari[t];
+  };
+  var dalam = function (r) { return r.tanggal >= rentang.start && r.tanggal <= rentang.end; };
+  var libur = {};
+  liburRows.forEach(function (l) { libur[l.tanggal] = l.keterangan; });
+  workdaysInRange(rentang.start, rentang.end).forEach(ambil);
+  absensiRows.filter(dalam).forEach(function (r) {
+    var h = ambil(r.tanggal);
+    if (h.status) return; // satu tanggal dihitung sekali; baris pertama menang
+    ['status', 'mode', 'jam_masuk', 'jam_pulang', 'flags', 'catatan'].forEach(function (k) { h[k] = r[k] || ''; });
+    if (r.status === 'Masuk' && isLate(r.jam_masuk, batasTelat)) h.telat = 'Ya';
+  });
+  logbookRows.filter(dalam).forEach(function (r) { ambil(r.tanggal).kegiatan = r.kegiatan; });
+  return Object.keys(hari).sort().map(function (t) {
+    var h = hari[t];
+    if (!h.status) {
+      if (libur[t]) h.status = 'Libur (' + libur[t] + ')';
+      else if (t === today) h.status = 'Belum absen';
+      else if (workdaysInRange(t, t).length) h.status = 'Tanpa keterangan';
+    }
+    return h;
+  });
 }
