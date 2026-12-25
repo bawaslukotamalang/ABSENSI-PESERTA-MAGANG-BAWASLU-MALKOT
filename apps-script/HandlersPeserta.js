@@ -12,7 +12,7 @@ function afterUpload_(file, fn) {
 function handleMe_(ctx) {
   var c = ctx.config;
   var out = {
-    versi: 5, // frontend menyembunyikan fitur baru bila backend belum diperbarui
+    versi: 6, // frontend menyembunyikan fitur baru bila backend belum diperbarui
     libur: listLibur_(),
     email: ctx.user.email, nama: ctx.user.nama, instansi: ctx.user.instansi || '', role: ctx.user.role,
     today: ctx.now.tanggal, jam: ctx.now.jam,

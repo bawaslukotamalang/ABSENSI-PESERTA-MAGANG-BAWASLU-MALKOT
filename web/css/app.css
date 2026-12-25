@@ -145,3 +145,4 @@ body.peserta { background: #e7e5e0; }
 .peserta .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .peserta .month input { width: 170px; }
 @media print { body.peserta { background: #fff; } .peserta .container { max-width: none; box-shadow: none; } }
+.app .info-list .admin-row { padding: 12px 14px; border: 1px solid var(--border); border-radius: 16px; background: #fafaf9; }

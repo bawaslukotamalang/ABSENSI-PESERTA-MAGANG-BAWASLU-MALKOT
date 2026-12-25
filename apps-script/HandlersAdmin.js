@@ -189,3 +189,56 @@ function handleAdminLiburDelete_(ctx) {
 function handleAdminPengumumanDelete_(ctx) {
   return deleteByKey_(SHEETS.PENGUMUMAN, 'id', ctx.data.id);
 }
+
+/* ---------- Kelola admin ---------- */
+
+function listAdmin_() {
+  return readAll_(SHEETS.ADMIN).map(function (a) { return { email: normEmail_(a.email), nama: a.nama || normEmail_(a.email) }; })
+    .sort(function (a, z) { return a.nama.localeCompare(z.nama); });
+}
+
+function handleAdminAksesList_() {
+  return { admin: listAdmin_() };
+}
+
+/** Beri/cabut akses lihat folder foto. Gagal di sini tidak membatalkan perubahan admin; hasilnya dilaporkan ke layar. */
+function aturAksesFolder_(folderId, email, beri) {
+  try {
+    var folder = DriveApp.getFolderById(folderId);
+    if (beri) folder.addViewer(email);
+    else folder.removeViewer(email);
+    return true;
+  } catch (e) {
+    console.warn('Gagal mengatur akses folder untuk ' + email, e);
+    return false;
+  }
+}
+
+/** Tambah admin, atau ubah nama bila emailnya sudah ada. */
+function handleAdminAksesSave_(ctx) {
+  var v = validateAdmin(ctx.data);
+  if (!v.ok) throw userError_(v.error);
+  withLock_(function () {
+    // Email yang jadi admin tidak lagi bisa absen sebagai peserta (role admin didahulukan saat login).
+    var peserta = readAll_(SHEETS.PESERTA).some(function (p) { return normEmail_(p.email) === v.admin.email && isPesertaActive(p, ctx.now.tanggal); });
+    if (peserta) throw userError_('Email ini masih terdaftar sebagai peserta aktif. Nonaktifkan dulu di tab Peserta, atau pakai email lain.');
+    var existing = readAll_(SHEETS.ADMIN).filter(function (a) { return normEmail_(a.email) === v.admin.email; })[0];
+    if (existing) update_(SHEETS.ADMIN, existing._row, v.admin);
+    else insert_(SHEETS.ADMIN, v.admin);
+  });
+  return { admin: listAdmin_(), folder: aturAksesFolder_(ctx.config.folderId, v.admin.email, true) };
+}
+
+function handleAdminAksesDelete_(ctx) {
+  var email = normEmail_(ctx.data.email);
+  if (!email) throw userError_('Admin yang akan dihapus tidak dikenal.');
+  if (email === ctx.user.email) throw userError_('Kamu tidak bisa menghapus akses admin milikmu sendiri. Minta admin lain melakukannya.');
+  withLock_(function () {
+    // Dari bawah ke atas supaya nomor baris tetap benar bila ada email dobel di sheet.
+    readAll_(SHEETS.ADMIN).filter(function (a) { return normEmail_(a.email) === email; }).reverse()
+      .forEach(function (a) { delete_(SHEETS.ADMIN, a._row); });
+    // Pemanggil harus tetap admin: dua admin yang saling menghapus bersamaan tidak boleh mengosongkan daftar.
+    if (!readAll_(SHEETS.ADMIN).length) insert_(SHEETS.ADMIN, { email: ctx.user.email, nama: ctx.user.nama });
+  });
+  return { admin: listAdmin_(), folder: aturAksesFolder_(ctx.config.folderId, email, false) };
+}

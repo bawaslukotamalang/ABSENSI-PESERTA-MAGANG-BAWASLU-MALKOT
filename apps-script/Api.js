@@ -38,7 +38,10 @@ function handlers_() {
     'admin.libur.save': { role: 'admin', fn: handleAdminLiburSave_ },
     'admin.libur.delete': { role: 'admin', fn: handleAdminLiburDelete_ },
     'admin.pengumuman.add': { role: 'admin', fn: handleAdminPengumumanAdd_ },
-    'admin.pengumuman.delete': { role: 'admin', fn: handleAdminPengumumanDelete_ }
+    'admin.pengumuman.delete': { role: 'admin', fn: handleAdminPengumumanDelete_ },
+    'admin.akses.list': { role: 'admin', fn: handleAdminAksesList_ },
+    'admin.akses.save': { role: 'admin', fn: handleAdminAksesSave_ },
+    'admin.akses.delete': { role: 'admin', fn: handleAdminAksesDelete_ }
   };
 }
 

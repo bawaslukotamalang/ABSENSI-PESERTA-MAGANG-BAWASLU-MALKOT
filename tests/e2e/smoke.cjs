@@ -26,9 +26,10 @@ let role = 'peserta';
 let absensi = null;
 let commitThenReject = true; // sekali: check-in tersimpan tapi responsnya ditolak (meniru retry setelah request yang sebenarnya sukses)
 let htmlForMe = false; // sekali-sekali: 'me' dijawab HTML (mis. halaman login Apps Script) untuk menguji deployment salah setting
-let versi = 5; // undefined = Apps Script lama (fitur baru harus tersembunyi)
+let versi = 6; // undefined = Apps Script lama (fitur baru harus tersembunyi)
 const info = { libur: [], pengumuman: [] };
 let koreksi = null;
+let admins = [{ email: 'x@gmail.com', nama: 'Pak Admin' }];
 let delayCheckinMs = 0; // tahan respons check-in supaya double submit bisa diuji
 const DELAY_ME_MS = 300; // lebar jendela balapan untuk login ganda
 const logbook = [{ tanggal: '2026-10-06', kegiatan: 'Catatan kemarin', bisaEdit: true, link_lampiran: '' }];
@@ -66,6 +67,9 @@ function handle(action, data) {
     case 'admin.logbook': return [{ tanggal: '2026-10-07', nama: 'Ani', email: 'ani@gmail.com', kegiatan: '=cmd', link_lampiran: '' }];
     case 'admin.absensi.koreksi': koreksi = data; return { status: data.status };
     case 'admin.info': return info;
+    case 'admin.akses.list': return { admin: admins };
+    case 'admin.akses.save': admins = [...admins, { email: data.email, nama: data.nama }]; return { admin: admins, folder: true };
+    case 'admin.akses.delete': admins = admins.filter((a) => a.email !== data.email); return { admin: admins, folder: true };
     case 'admin.pengumuman.add': info.pengumuman.push({ id: 'p1', ...data }); return { ...info, email: data.email ? { terkirim: 3, gagal: 0, pesan: '' } : undefined };
     case 'admin.libur.save': info.libur.push(data); return info;
     case 'admin.libur.delete': info.libur = info.libur.filter((l) => l.tanggal !== data.tanggal); return info;
@@ -324,6 +328,11 @@ function handle(action, data) {
   await page.click('text=Kirim pengumuman'); await page.locator('.info-item', { hasText: 'Apel pagi' }).waitFor(); await page.getByText('dikirim ke email 3 peserta').waitFor();
   await page.getByLabel('Tanggal libur').fill('2026-10-07'); await page.getByLabel('Keterangan').fill('Cuti bersama');
   await page.click('text=Tambah hari libur'); await page.locator('.item', { hasText: 'Cuti bersama' }).waitFor();
+  const kartu = page.locator('form', { has: page.getByRole('heading', { name: 'Admin', exact: true }) });
+  assert((await kartu.getByRole('button', { name: /^Hapus/ }).count()) === 0, 'admin bisa menghapus dirinya sendiri');
+  await kartu.getByLabel('Email Google').fill('sari@gmail.com'); await kartu.getByLabel('Nama').fill('Bu Sari'); await kartu.getByRole('button', { name: 'Tambah admin' }).click();
+  await kartu.getByText('sari@gmail.com').waitFor(); page.once('dialog', (d) => d.accept());
+  await kartu.getByRole('button', { name: 'Hapus Bu Sari' }).click(); await kartu.getByText('sari@gmail.com').waitFor({ state: 'detached' }); step('kelola admin: tambah + hapus');
   assert((await scrollWidth()) <= 390, 'scroll horizontal di Info');
   await toTab('Dasbor'); await page.getByText('Hari ini libur').waitFor(); step('admin: pengumuman + hari libur');
   role = 'peserta'; absensi = null; await page.reload(); await page.getByText('Kumpul di halaman').waitFor(); await page.getByText('Hari ini libur').waitFor(); step('peserta melihat pengumuman + libur');
@@ -335,7 +344,7 @@ function handle(action, data) {
   assert((await page.getByRole('button', { name: /Koreksi/ }).count()) === 0, 'tombol Koreksi tampil di backend lama'); 
   await toTab('Rekap'); const dl4 = page.waitForEvent('download'); await page.getByRole('button', { name: 'Download CSV Ani' }).click();
   assert(fs.readFileSync(await (await dl4).path(), 'utf8').includes('Hadir;4') && (await page.getByRole('button', { name: 'Download PDF Ani' }).count()) === 0, 'rekap per peserta di backend lama salah'); step('backend lama: fitur baru tersembunyi, sisanya jalan');
-  versi = 5;
+  versi = 6;
 
   // (c) Tidak ada form kotor, di tab Rekap: hilang ≥5 menit → dimuat ulang tapi tetap di tab Rekap (filter tidak dipertahankan)
   await page.click('nav >> text=Rekap'); await page.getByRole('heading', { name: 'Ani', exact: true }).waitFor();

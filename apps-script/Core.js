@@ -356,6 +356,14 @@ function applyKoreksi(existing, v, admin, today) {
   return row;
 }
 
+function validateAdmin(input) {
+  var email = normEmail_(input.email);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail_('Email tidak valid.');
+  var nama = sanitizeText(input.nama, 100);
+  if (!nama) return fail_('Nama wajib diisi.');
+  return { ok: true, admin: { email: email, nama: nama } };
+}
+
 function validateLibur(input) {
   if (!isValidDate(input.tanggal)) return fail_('Tanggal libur tidak valid.');
   var ket = sanitizeText(input.keterangan, 100);

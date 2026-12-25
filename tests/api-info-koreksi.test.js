@@ -10,7 +10,7 @@ const koreksi = (gas, data) => gas.call('admin.absensi.koreksi', ADMIN, { email:
 
 test('peserta tidak bisa memakai aksi admin baru', () => {
   const gas = setupGas();
-  for (const a of ['admin.absensi.koreksi', 'admin.info', 'admin.libur.save', 'admin.libur.delete', 'admin.pengumuman.add', 'admin.pengumuman.delete']) {
+  for (const a of ['admin.absensi.koreksi', 'admin.info', 'admin.libur.save', 'admin.libur.delete', 'admin.pengumuman.add', 'admin.pengumuman.delete', 'admin.akses.list', 'admin.akses.save', 'admin.akses.delete']) {
     assert.equal(gas.call(a, ANI, {}).code, 'FORBIDDEN', a);
   }
 });
@@ -90,7 +90,7 @@ test('instalasi lama tanpa sheet Libur/Pengumuman tetap jalan; sheet dibuat saat
   delete gas.sheets.Libur;
   delete gas.sheets.Pengumuman;
   const me = gas.call('me', ANI).data;
-  assert.deepEqual([me.versi, me.libur, me.pengumuman], [5, [], []]);
+  assert.deepEqual([me.versi, me.libur, me.pengumuman], [6, [], []]);
   assert.equal(gas.call('admin.rekap', ADMIN, { bulan: '2026-10' }).ok, true);
   assert.equal(gas.call('admin.libur.save', ADMIN, { tanggal: '2026-12-25', keterangan: 'Natal' }).data.libur.length, 1);
   assert.deepEqual(gas.sheets.Libur.rows[0], ['tanggal', 'keterangan']);
@@ -182,4 +182,36 @@ test('lupa absen pulang terhitung otomatis setelah harinya lewat, belum pada har
   assert.equal(lupa(), 0);
   gas.sheets.Absensi.rows[1][2] = '2026-10-06';
   assert.equal(lupa(), 1);
+});
+
+test('kelola admin: tambah (plus akses folder), ubah nama, hapus, dan akses langsung dicabut', () => {
+  const gas = setupGas();
+  const save = (d) => gas.call('admin.akses.save', ADMIN, d);
+  assert.equal(gas.call('admin.akses.list', 'tok.asing.sig').code, 'FORBIDDEN');
+  let res = save({ email: ' Asing@Gmail.com ', nama: 'Bu Sari' });
+  assert.equal(res.ok, true, res.error);
+  assert.deepEqual(res.data.admin.map((a) => a.email), ['asing@gmail.com', 'admin@gmail.com']);
+  assert.equal(res.data.folder, true);
+  assert.ok(gas.viewers.has('asing@gmail.com'));
+  assert.equal(gas.call('admin.akses.list', 'tok.asing.sig').ok, true); // langsung bisa dipakai
+  res = save({ email: 'asing@gmail.com', nama: 'Bu Sari Dewi' });
+  assert.equal(res.data.admin.length, 2);
+  assert.equal(gas.rowsOf('Admin')[1].nama, 'Bu Sari Dewi');
+  assert.match(gas.call('admin.akses.delete', ADMIN, { email: 'ADMIN@gmail.com' }).error, /sendiri/);
+  res = gas.call('admin.akses.delete', ADMIN, { email: 'asing@gmail.com' });
+  assert.deepEqual(res.data.admin.map((a) => a.email), ['admin@gmail.com']);
+  assert.ok(!gas.viewers.has('asing@gmail.com'));
+  assert.equal(gas.call('admin.akses.list', 'tok.asing.sig').code, 'FORBIDDEN');
+});
+
+test('kelola admin: peserta aktif dan input salah ditolak; gagal membagikan folder tetap menyimpan admin', () => {
+  const gas = setupGas();
+  const save = (d) => gas.call('admin.akses.save', ADMIN, d);
+  assert.match(save({ email: 'ani@gmail.com', nama: 'Ani' }).error, /peserta aktif/);
+  assert.match(save({ email: 'x', nama: 'X' }).error, /Email tidak valid/);
+  assert.match(save({ email: 'x@gmail.com', nama: ' ' }).error, /Nama wajib/);
+  assert.equal(gas.rowsOf('Admin').length, 1);
+  gas.drive.shareFails = true;
+  const res = save({ email: 'asing@gmail.com', nama: 'Bu Sari' });
+  assert.deepEqual([res.data.admin.length, res.data.folder], [2, false]);
 });

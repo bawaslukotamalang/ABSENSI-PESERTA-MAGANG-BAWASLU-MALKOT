@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { h, toast, setBusy, loadInto, addDays, formatTanggal } from './ui.js';
 import { AI, pageHead, iconBtn, iconBox, pill } from './komponen.js';
+import { kartuAdmin } from './admin-akses.js';
 import { withBusy, setDirty } from './busy.js';
 
 /** Tab Info: pengumuman untuk peserta dan daftar hari libur. */
@@ -95,6 +96,8 @@ export function renderInfo(el, me) {
   h('label', {}, 'Tanggal libur', tglLibur), h('label', {}, 'Keterangan', ketLibur), liburBtn, listLibur);
 
   el.append(pageHead('Info & Pengaturan', 'Kelola pengumuman peserta dan hari libur.'), formPengumuman, formLibur);
+  const admin = Number(me.versi) >= 6 ? kartuAdmin(me) : null; // butuh backend versi 6
+  if (admin) el.append(admin.el);
   loadInto(listLibur, () => api('admin.info'), (data) => { show(data); return h('div', {}, ...listLibur.childNodes); });
-  return () => setDirty('info', false);
+  return () => { setDirty('info', false); admin?.dispose(); };
 }

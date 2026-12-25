@@ -39,7 +39,7 @@ Pakai akun Google milik kantor/admin (bukan akun pribadi peserta), karena semua 
    - `radius_meter`, `jam_masuk`, `batas_telat`, `batas_edit_logbook_hari`, `max_akurasi_meter`.
    - `folder_id`: dari langkah 6.
    - `google_client_id`: dari langkah 7.
-9. Isi sheet `Admin` (email, nama). Peserta bisa ditambahkan nanti dari menu Admin → Peserta.
+9. Isi sheet `Admin` (email, nama) dengan admin pertama. Admin berikutnya bisa ditambahkan dari tab Info. Peserta bisa ditambahkan nanti dari menu Admin → Peserta.
 10. Jalankan fungsi `checkSetup` dan pastikan log menampilkan `Setup OK`.
 11. **Deploy → New deployment → Web app**. Isi Execute as: **Me**, Who has access: **Anyone**. Salin URL `/exec`-nya.
     Kalau memakai akun Google Workspace (bukan Gmail biasa), pastikan admin Workspace mengizinkan Web App dengan akses **Anyone**; kalau dibatasi, API akan mengembalikan halaman login Google dan app menampilkan "Respons server tidak valid".
@@ -52,6 +52,8 @@ Pakai akun Google milik kantor/admin (bukan akun pribadi peserta), karena semua 
     ```
 
 **Update kode backend:** tempel perubahan di editor, lalu buka **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. Dengan cara ini URL-nya tetap sama. Jangan pakai "New deployment", karena URL-nya akan berubah.
+
+**Update ke versi 6 (kelola admin):** file yang berubah adalah `Core`, `Api`, `HandlersPeserta`, dan `HandlersAdmin`. Tab Info bisa menambah dan menghapus admin, sekaligus memberi atau mencabut akses lihat ke folder foto.
 
 **Update ke versi 5 (keterangan koreksi):** file yang berubah adalah `Core` dan `HandlersPeserta`. Keterangan lupa absen masuk/pulang dan telat absen disimpan di kolom `flags`, tanpa kolom baru.
 

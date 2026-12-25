@@ -50,6 +50,8 @@ function createGas({ tokenInfo = {}, now = new Date('2026-10-07T00:15:00Z') } = 
   const files = {};
   const cache = {};
   let fileSeq = 0;
+  const viewers = new Set();
+  const drive = { shareFails: false };
   const mails = [];
   const mail = { quota: 100, failFor: null, unauthorized: false };
   const fetchCalls = [];
@@ -82,6 +84,8 @@ function createGas({ tokenInfo = {}, now = new Date('2026-10-07T00:15:00Z') } = 
     DriveApp: {
       getFolderById: (folderId) => ({
         getName: () => 'folder-' + folderId,
+        addViewer: (email) => { if (drive.shareFails) throw new Error('tidak bisa dibagikan'); viewers.add(email); },
+        removeViewer: (email) => { if (drive.shareFails) throw new Error('tidak bisa dicabut'); viewers.delete(email); },
         createFile: (blob) => {
           const fid = 'f' + ++fileSeq;
           files[fid] = { ...blob, trashed: false, parent: folderId };
@@ -149,7 +153,7 @@ function createGas({ tokenInfo = {}, now = new Date('2026-10-07T00:15:00Z') } = 
     return rest.map((r) => Object.fromEntries(headers.map((h, i) => [h, r[i] ?? ''])));
   }
 
-  return { ctx, sheets, files, mails, mail, fetchCalls, get flushCalls() { return flushCalls; }, call, rowsOf, setNow: (d) => { now = d; } };
+  return { ctx, sheets, files, mails, mail, viewers, drive, fetchCalls, get flushCalls() { return flushCalls; }, call, rowsOf, setNow: (d) => { now = d; } };
 }
 
 module.exports = { createGas };
