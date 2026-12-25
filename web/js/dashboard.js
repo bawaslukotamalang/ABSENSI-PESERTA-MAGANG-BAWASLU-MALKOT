@@ -1,5 +1,6 @@
 import { api } from './api.js';
-import { h, formatTanggal, badge, stats, loadInto, monthOf, formatJam } from './ui.js';
+import { h, icon, formatTanggal, badge, stats, loadInto, monthOf, formatJam } from './ui.js';
+import { AI, iconBox, pill, ringSvg } from './komponen.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 /** Map tanggal → keterangan libur (kosong bila backend belum mendukung). */
@@ -12,9 +13,25 @@ export function liburNotice(me) {
 
 const isWeekend = (y, m, d) => [0, 6].includes(new Date(Date.UTC(y, m - 1, d)).getUTCDay());
 
-/** Cincin persentase (conic-gradient). */
-function ring(pct, label) {
-  return h('div', { class: 'ring', style: `--p:${Math.round(pct)}` }, h('div', {}, h('strong', {}, `${Math.round(pct)}%`), h('span', {}, label)));
+const TUTUP_KEY = 'pengumuman-ditutup';
+function idDitutup() {
+  try { return new Set(JSON.parse(localStorage.getItem(TUTUP_KEY)) || []); } catch { return new Set(); }
+}
+
+/** Kartu pengumuman. Yang ditutup tidak tampil lagi di perangkat ini; pengumuman baru tetap muncul. */
+function kartuPengumuman(list) {
+  const ditutup = idDitutup();
+  return list.filter((p) => !ditutup.has(p.id)).map((p) => {
+    const card = h('div', { class: 'card announce' }, iconBox(AI.toa, 'amber'),
+      h('div', {}, h('div', { class: 'announce-head' }, h('h3', {}, p.judul), pill('Pengumuman', 'amber')), h('p', { class: 'multiline' }, p.isi)),
+      h('button', { class: 'announce-close', type: 'button', 'aria-label': `Tutup pengumuman ${p.judul}`, onclick: () => {
+        card.remove();
+        // Simpan hanya id yang masih tayang supaya daftarnya tidak terus bertambah.
+        const ids = [...idDitutup(), p.id].filter((id) => list.some((x) => x.id === id));
+        try { localStorage.setItem(TUTUP_KEY, JSON.stringify(ids)); } catch { /* storage diblokir: tampil lagi nanti */ }
+      } }, icon('M18 6L6 18M6 6l12 12')));
+    return card;
+  });
 }
 
 /** Kalender bulan berwarna menurut status; hari akhir pekan/mendatang diredupkan. */
@@ -53,7 +70,7 @@ export function renderDasborPeserta(el, me) {
   const bulan = monthOf(me.today);
   const out = h('div');
   el.append(h('div', { class: 'welcome' }, h('div', { class: 'small muted' }, formatTanggal(me.today)), h('h2', {}, `Halo, ${String(me.nama).split(' ')[0]}`)),
-    ...(me.pengumuman || []).map((p) => h('div', { class: 'card notice' }, h('strong', {}, p.judul), h('p', { class: 'multiline' }, p.isi))),
+    ...kartuPengumuman(me.pengumuman || []),
     out);
   const libur = liburMap(me);
   loadInto(out, () => api('absen.riwayat', { bulan }), (rows) => {
@@ -71,17 +88,15 @@ export function renderDasborPeserta(el, me) {
           h('strong', {}, liburHariIni ? `Hari ini libur: ${liburHariIni}` : !row ? 'Belum presensi hari ini' : selesai ? 'Presensi hari ini selesai' : 'Sudah masuk, belum pulang'),
           h('div', { class: 'small muted' }, row ? (row.status === 'Masuk' ? `Masuk ${formatJam(row.jam_masuk) || '-'} · Pulang ${formatJam(row.jam_pulang) || '-'}` : `Keterangan: ${row.status}`) : liburHariIni ? 'Tetap bisa presensi kalau kamu bertugas.' : `Batas telat ${me.config.batasTelat}`)),
         h('button', { class: 'btn', type: 'button', onclick: goto }, selesai ? 'Lihat' : 'Presensi')),
-      h('div', { class: 'card panel' },
-        ring(Math.min(100, (hadir / hk) * 100), 'kehadiran'),
-        h('div', {},
-          h('h3', {}, 'Bulan ini'),
-          h('p', { class: 'muted small' }, `${hadir} hadir dari ${hk} hari kerja berjalan.`)),
+      h('div', { class: 'card' },
+        h('div', { class: 'summary' }, ringSvg(Math.min(100, (hadir / hk) * 100), 'kehadiran'),
+          h('div', {}, h('h3', {}, 'Bulan ini'), h('p', { class: 'muted' }, `${hadir} hadir dari ${hk} hari kerja berjalan.`))),
         stats([['Hadir', hadir, 'ok'], ['Izin', count('Izin'), 'warn'], ['Sakit', count('Sakit'), 'bad']])),
       h('div', { class: 'grid2' },
         h('div', { class: 'card' }, h('h3', {}, 'Kalender kehadiran'), calendar(bulan, me.today, byDay, libur)),
         h('div', { class: 'card' }, h('h3', {}, 'Presensi terakhir'),
         rows.length
-          ? rows.slice(-5).reverse().map((r) => h('div', { class: 'item' }, h('span', {}, formatTanggal(r.tanggal)), badge(r.status), h('span', { class: 'muted small time' }, r.jam_masuk ? `${formatJam(r.jam_masuk)} – ${formatJam(r.jam_pulang) || '...'}` : '')))
+          ? [...rows].sort((a, z) => (a.tanggal < z.tanggal ? 1 : -1)).slice(0, 5).map((r) => h('div', { class: 'item' }, h('span', {}, formatTanggal(r.tanggal)), badge(r.status), h('span', { class: 'muted small time' }, r.jam_masuk ? `${formatJam(r.jam_masuk)} – ${formatJam(r.jam_pulang) || '...'}` : '')))
           : h('p', { class: 'muted' }, 'Belum ada data bulan ini.'))));
   });
 }

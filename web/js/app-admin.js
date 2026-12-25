@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { h, icon, toast, setBusy, link, thumb, monthOf, formatTanggal, table, badge, tabs, loadInto, modal, formatBulan, formatJam, formatFlags } from './ui.js';
-import { AI, pageHead, person, kpi, tiles, pill, iconBtn, emptyState, searchList } from './admin-ui.js';
+import { AI, pageHead, person, kpi, tiles, pill, iconBtn, emptyState, searchList } from './komponen.js';
 import { toCsv, downloadCsv } from './csv.js';
 import { renderDasborAdmin } from './admin-dasbor.js';
 import { withBusy, setDirty } from './busy.js';

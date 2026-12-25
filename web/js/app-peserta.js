@@ -1,5 +1,6 @@
 import { api } from './api.js';
-import { h, clear, toast, setBusy, monthOf, addDays, formatTanggal, segmented, table, badge, tabs, loadInto, stats, formatJam, empty } from './ui.js';
+import { h, icon, clear, toast, setBusy, monthOf, addDays, formatTanggal, formatBulan, segmented, badge, tabs, loadInto, stats, formatJam } from './ui.js';
+import { AI, iconBtn, tiles, emptyState } from './komponen.js';
 import { prepareUpload } from './file.js';
 import { captureFlow, handleSubmitError } from './capture.js';
 import { renderDasborPeserta } from './dashboard.js';
@@ -57,7 +58,7 @@ function renderPresensi(el, me) {
     }
     el.append(h('div', { class: 'card' },
       h('p', {}, row.status === 'Masuk' ? 'Presensi hari ini sudah lengkap. Jangan lupa isi logbook!' : 'Presensi hari ini sudah tercatat.'),
-      row.status === 'Masuk' ? h('button', { class: 'btn primary', type: 'button', onclick: () => document.querySelector('[data-tab="logbook"]')?.click() }, 'Isi logbook') : null));
+      row.status === 'Masuk' ? iconBtn(AI.buku, 'Isi logbook', { class: 'primary', onclick: () => document.querySelector('[data-tab="logbook"]')?.click() }) : null));
     return null;
   };
   cleanup = draw();
@@ -77,10 +78,10 @@ function statusCard(row) {
   return h('div', { class: 'card' },
     h('div', { class: 'row' }, badge(row.status), row.mode ? h('span', { class: 'badge' }, row.mode) : null),
     row.status === 'Masuk'
-      ? h('p', { class: 'field' }, `Masuk ${formatJam(row.jam_masuk) || '-'} · Pulang ${formatJam(row.jam_pulang) || 'belum'}`)
+      ? tiles([['Masuk', formatJam(row.jam_masuk) || '-'], ['Pulang', formatJam(row.jam_pulang) || 'Belum']])
       // File ada di folder Drive khusus admin; peserta tidak bisa membukanya, jadi cukup teks.
       : h('p', { class: 'field' }, row.link_surat ? 'Surat terkirim' : ''),
-    row.catatan ? h('p', { class: 'muted small' }, row.catatan) : null);
+    row.catatan ? h('p', { class: 'muted small multiline' }, row.catatan) : null);
 }
 
 function checkInForm(el, me, done) {
@@ -179,16 +180,13 @@ function renderRiwayat(el, me) {
       ['Hadir', rows.filter((r) => r.status === 'Masuk').length, 'ok'],
       ['Izin', rows.filter((r) => r.status === 'Izin').length, 'warn'],
       ['Sakit', rows.filter((r) => r.status === 'Sakit').length, 'bad'],
-    ]), table([
-      { label: 'Tanggal', cls: 'c-title', render: (r) => formatTanggal(r.tanggal) },
-      { label: 'Status', cls: 'c-side', render: (r) => badge(r.status) },
-      { label: 'Mode', key: 'mode' },
-      { label: 'Masuk', render: (r) => formatJam(r.jam_masuk) },
-      { label: 'Pulang', render: (r) => formatJam(r.jam_pulang) },
-    ], rows))
-    : empty('Belum ada data bulan ini.')));
+    ]), h('div', { class: 'cards' }, rows.map((r) => h('article', { class: 'card' },
+      h('div', { class: 'day-head' }, h('h3', {}, formatTanggal(r.tanggal)), badge(r.status)),
+      r.status === 'Masuk' ? tiles([['Mode', r.mode || '-'], ['Masuk', formatJam(r.jam_masuk) || '-'], ['Pulang', formatJam(r.jam_pulang) || '-']]) : null,
+      r.catatan ? h('p', { class: 'muted small multiline' }, r.catatan) : null))))
+    : emptyState(AI.kalender, 'Belum ada data presensi', `Belum ada catatan kehadiran di ${formatBulan(month.value)}.`)));
   let disposed = false;
-  const printBtn = h('button', { class: 'btn', type: 'button' }, 'Cetak laporan / PDF');
+  const printBtn = iconBtn(AI.cetak, 'Cetak laporan / PDF');
   printBtn.addEventListener('click', async () => {
     setBusy(printBtn, true, 'Menyiapkan...');
     try {
@@ -200,7 +198,7 @@ function renderRiwayat(el, me) {
     }
   });
   month.addEventListener('change', load);
-  el.append(h('div', { class: 'toolbar' }, h('label', {}, 'Bulan', month), printBtn), out);
+  el.append(h('div', { class: 'card toolbar' }, h('label', {}, 'Bulan', month), printBtn), out);
   load();
   return () => { disposed = true; buangLaporan(); };
 }
@@ -260,14 +258,13 @@ function renderLogbook(el, me) {
   }, (rows) => {
     syncPrefill();
     return rows.length
-      ? table([
-        { label: 'Tanggal', cls: 'c-title', render: (r) => formatTanggal(r.tanggal) },
-        { label: 'Kegiatan', cls: 'c-sub', key: 'kegiatan' },
-        // File ada di folder Drive khusus admin; peserta tidak bisa membukanya, jadi cukup teks.
-        { label: 'Lampiran', cls: 'c-sub muted', render: (r) => (r.link_lampiran ? 'Ada lampiran' : '') },
-        { label: '', cls: 'c-actions', render: (r) => (r.bisaEdit ? h('button', { class: 'btn small', type: 'button', onclick: () => { tanggal.value = r.tanggal; kegiatan.value = r.kegiatan; prefilled = r.kegiatan; syncPrefill(); kegiatan.focus(); } }, 'Edit') : '') },
-      ], rows)
-      : empty('Belum ada logbook bulan ini.');
+      ? h('div', { class: 'cards' }, rows.map((r) => h('article', { class: 'card' },
+        h('div', { class: 'day-head' }, h('h3', {}, formatTanggal(r.tanggal)),
+          // File ada di folder Drive khusus admin; peserta tidak bisa membukanya, jadi cukup teks.
+          r.link_lampiran ? h('span', { class: 'attach' }, icon(AI.klip), 'Ada lampiran') : null),
+        h('p', { class: 'multiline' }, r.kegiatan),
+        r.bisaEdit ? h('div', { class: 'card-foot start' }, iconBtn(AI.edit, 'Edit', { class: 'small', 'aria-label': `Edit logbook ${formatTanggal(r.tanggal)}`, onclick: () => { tanggal.value = r.tanggal; kegiatan.value = r.kegiatan; prefilled = r.kegiatan; syncPrefill(); kegiatan.focus(); } })) : null)))
+      : emptyState(AI.buku, 'Belum ada logbook', `Belum ada catatan kegiatan di ${formatBulan(month.value)}.`);
   });
 
   saveBtn.addEventListener('click', async () => {

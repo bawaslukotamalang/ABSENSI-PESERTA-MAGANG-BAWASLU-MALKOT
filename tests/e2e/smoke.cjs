@@ -191,7 +191,7 @@ function handle(action, data) {
   assert((await page.locator('.report').count()) === 0, 'laporan cetak tidak dibersihkan setelah pindah tab');
   await page.fill('textarea', 'Input data pemilih di sistem');
   await page.click('text=Simpan Logbook');
-  await page.getByRole('cell', { name: 'Input data pemilih di sistem' }).waitFor(); step('logbook simpan');
+  await page.locator('article', { hasText: 'Input data pemilih di sistem' }).waitFor(); step('logbook simpan');
   await page.getByText('Ada lampiran').waitFor(); await noDriveLinks('logbook'); step('peserta: lampiran tanpa link Drive');
   await page.click('nav >> text=Riwayat'); await page.click('nav >> text=Logbook');
   await page.waitForFunction(() => document.querySelector('textarea')?.value === 'Input data pemilih di sistem');
@@ -327,6 +327,8 @@ function handle(action, data) {
   assert((await scrollWidth()) <= 390, 'scroll horizontal di Info');
   await toTab('Dasbor'); await page.getByText('Hari ini libur').waitFor(); step('admin: pengumuman + hari libur');
   role = 'peserta'; absensi = null; await page.reload(); await page.getByText('Kumpul di halaman').waitFor(); await page.getByText('Hari ini libur').waitFor(); step('peserta melihat pengumuman + libur');
+  await page.getByRole('button', { name: 'Tutup pengumuman Apel pagi' }).click(); await page.reload(); await page.getByText('Hari ini libur').waitFor();
+  assert((await page.getByText('Kumpul di halaman').count()) === 0, 'pengumuman yang ditutup muncul lagi'); step('peserta: pengumuman yang ditutup tetap tertutup');
   role = 'admin'; versi = undefined; await page.reload(); await page.getByText('Dasbor Admin').waitFor();
   assert((await page.locator('nav.tabs button').count()) === 5, 'tab Info tampil di backend lama');
   await toTab('Harian'); await page.getByText('1 hadir dari 2 peserta').waitFor();

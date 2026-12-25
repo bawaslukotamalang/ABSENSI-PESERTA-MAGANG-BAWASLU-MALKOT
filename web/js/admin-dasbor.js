@@ -1,7 +1,7 @@
 import { api } from './api.js';
 import { h, icon, formatTanggal, formatFlags, loadInto, monthOf } from './ui.js';
 import { liburNotice } from './dashboard.js';
-import { AI, pageHead, person, kpi, iconBox, pill, ringSvg } from './admin-ui.js';
+import { AI, pageHead, person, kpi, iconBox, pill, ringSvg } from './komponen.js';
 
 /** Flag yang perlu diperiksa admin (koreksi oleh admin sendiri tidak termasuk). */
 const mencurigakan = (r) => String(r.absensi?.flags || '').split(',').some((f) => f && f !== 'KOREKSI_ADMIN');

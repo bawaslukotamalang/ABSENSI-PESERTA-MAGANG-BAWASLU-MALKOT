@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { h, toast, setBusy, loadInto, addDays, formatTanggal } from './ui.js';
-import { AI, pageHead, iconBtn, iconBox, pill } from './admin-ui.js';
+import { AI, pageHead, iconBtn, iconBox, pill } from './komponen.js';
 import { withBusy, setDirty } from './busy.js';
 
 /** Tab Info: pengumuman untuk peserta dan daftar hari libur. */
@@ -78,7 +78,7 @@ export function renderInfo(el, me) {
       updateDirty();
     }
   } },
-  h('div', { class: 'card-title top' }, iconBox('M4 10v4h3l8 5V5L7 10zM18.5 9a4 4 0 010 6', 'red'), h('div', {}, h('h3', {}, 'Pengumuman'), h('p', { class: 'muted small' }, 'Tampil di bagian atas dasbor semua peserta sampai tanggal yang dipilih.'))),
+  h('div', { class: 'card-title top' }, iconBox(AI.toa, 'red'), h('div', {}, h('h3', {}, 'Pengumuman'), h('p', { class: 'muted small' }, 'Tampil di bagian atas dasbor semua peserta sampai tanggal yang dipilih.'))),
   h('label', {}, 'Judul', judul), h('label', {}, 'Isi pengumuman', isi), h('label', {}, 'Tayang sampai', sampai),
   bisaEmail ? h('label', { class: 'check' }, lewatEmail, 'Kirim juga ke email peserta aktif') : null, kirimBtn, listPengumuman);
 

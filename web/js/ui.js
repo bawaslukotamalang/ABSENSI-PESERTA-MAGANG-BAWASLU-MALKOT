@@ -182,10 +182,6 @@ export function modal(title, ...children) {
   return dlg;
 }
 
-export function empty(text) {
-  return h('p', { class: 'empty' }, text);
-}
-
 export function segmented(options, initial, onChange, label) {
   const wrap = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label });
   options.forEach((opt) => {

@@ -1,4 +1,4 @@
-// Komponen tampilan khusus admin (gaya di css/admin.css).
+// Komponen tampilan bersama untuk halaman admin dan peserta (gaya di css/app.css).
 import { h, icon } from './ui.js';
 
 const CIRCLE = 'M12 2a10 10 0 100 20 10 10 0 000-20z';
@@ -26,6 +26,11 @@ export const AI = {
   kirim: 'M22 2L11 13M22 2l-7 20-4-9-9-4z',
   toga: 'M22 10L12 5 2 10l10 5zM6 12v5c3 3 9 3 12 0v-5',
   panah: 'M6 9l6 6 6-6',
+  segarkan: 'M21 12a9 9 0 01-15.5 6.2L3 16M3 21v-5h5M3 12a9 9 0 0115.5-6.2L21 8M21 3v5h-5',
+  kamera: 'M14.5 4h-5L7 7H4a2 2 0 00-2 2v9a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2h-3zM12 10a3 3 0 100 6 3 3 0 000-6z',
+  cermin: 'M12 3v18M8 7l-5 10h5zM16 7l5 10h-5z',
+  toa: 'M4 10v4h3l8 5V5L7 10zM18.5 9a4 4 0 010 6',
+  klip: 'M21 11l-9 9a5.5 5.5 0 01-8-8l9-9a3.7 3.7 0 015.2 5.2l-9 9a1.8 1.8 0 01-2.6-2.6L15 6.5',
   cari: 'M11 3a8 8 0 100 16 8 8 0 000-16zM21 21l-4.3-4.3',
   lokasi: 'M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0116 0zM12 7a3 3 0 100 6 3 3 0 000-6z',
   buku: 'M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14',

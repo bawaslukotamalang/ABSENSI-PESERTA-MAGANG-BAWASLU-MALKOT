@@ -1,5 +1,6 @@
 import { api } from './api.js';
-import { h, toast, setBusy } from './ui.js';
+import { h, icon, toast, setBusy } from './ui.js';
+import { AI, iconBtn } from './komponen.js';
 import { getPosition, reverseGeocode } from './geo.js';
 import { openCamera, stopCamera, captureFrame } from './camera.js';
 import { withBusy, setDirty } from './busy.js';
@@ -37,25 +38,26 @@ export function captureFlow(container, { me, submitLabel, getExtra, onSubmit, on
   let submitting = false;
   let camFailed = false;
 
-  const locText = h('p', { class: 'muted', 'aria-live': 'polite' }, 'Mengambil lokasi...');
-  const locBtn = h('button', { class: 'btn small', type: 'button' }, 'Perbarui lokasi');
+  const locText = h('p', { 'aria-live': 'polite' }, 'Mengambil lokasi...');
+  const locBox = h('div', { class: 'loc' }, icon(AI.lokasi), locText); // data-state: ok | error | (kosong = memuat)
+  const locBtn = iconBtn(AI.segarkan, 'Perbarui lokasi', { class: 'small' });
   const video = h('video', { class: 'cam', playsinline: true, autoplay: true, muted: true });
   const preview = h('img', { class: 'cam hidden', alt: 'Preview selfie' });
   const camMsg = h('p', { class: 'error hidden', 'aria-live': 'polite' });
-  const shotBtn = h('button', { class: 'btn primary', type: 'button' }, 'Ambil Foto');
+  const shotBtn = iconBtn(AI.kamera, 'Ambil Foto', { class: 'primary' });
   // Kamera depan ada yang sudah mengirim gambar terbalik dari perangkatnya dan tidak bisa dideteksi: biarkan pengguna memilih.
   let flip = false;
   try { flip = localStorage.getItem('cam-flip') === '1'; } catch { /* storage diblokir: pakai default */ }
-  const flipBtn = h('button', { class: 'btn ghost', type: 'button' }, 'Balik kamera');
+  const flipBtn = iconBtn(AI.cermin, 'Balik kamera');
   video.classList.toggle('flip', flip);
-  const retakeBtn = h('button', { class: 'btn ghost hidden', type: 'button' }, 'Ulangi Foto');
+  const retakeBtn = iconBtn(AI.segarkan, 'Ulangi Foto', { class: 'hidden' });
   const submitBtn = h('button', { class: 'btn primary block', type: 'button', disabled: true }, submitLabel);
 
   const needHint = h('p', { class: 'need small center', 'aria-live': 'polite' });
   const step = (n, title, desc) => h('h3', { class: 'step' }, h('span', {}, n), title, h('small', {}, desc));
 
   container.append(h('div', { class: 'grid2' },
-    h('div', { class: 'card' }, step(1, 'Lokasi', 'Dipakai untuk memastikan Anda berada di area kantor. Izinkan akses lokasi bila browser meminta.'), locText, locBtn),
+    h('div', { class: 'card' }, step(1, 'Lokasi', 'Dipakai untuk memastikan Anda berada di area kantor. Izinkan akses lokasi bila browser meminta.'), locBox, locBtn),
     h('div', { class: 'card' }, step(2, 'Selfie', 'Foto wajah langsung dari kamera (tidak bisa dari galeri). Pastikan wajah terlihat jelas dan cukup terang.'), video, preview, camMsg, h('div', { class: 'row cam-actions' }, shotBtn, flipBtn, retakeBtn))),
     needHint, submitBtn);
 
@@ -74,14 +76,15 @@ export function captureFlow(container, { me, submitLabel, getExtra, onSubmit, on
     pos = null;
     place = null;
     refresh();
-    locText.className = 'muted';
+    delete locBox.dataset.state;
     locText.textContent = 'Mengambil lokasi...';
     try {
       pos = await getPosition();
       place = reverseGeocode(pos.lat, pos.lng);
       locText.textContent = `Lokasi terbaca (akurasi ±${pos.accuracy} m). Semakin kecil angkanya, semakin akurat.`;
+      locBox.dataset.state = 'ok';
     } catch (e) {
-      locText.className = 'error';
+      locBox.dataset.state = 'error';
       locText.textContent = e.message;
     }
     refresh();
