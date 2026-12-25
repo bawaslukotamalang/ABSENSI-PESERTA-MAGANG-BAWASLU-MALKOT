@@ -26,6 +26,9 @@ function setupSheets() {
 function checkSetup() {
   var cfg = readConfig_();
   DriveApp.getFolderById(cfg.folderId).getName();
+  // Sheet tambahan dari versi baru dibuat di sini bila instalasinya masih lama.
+  withLock_(function () { [SHEETS.LIBUR, SHEETS.PENGUMUMAN].forEach(ensureSheet_); });
   Object.keys(SHEETS).forEach(function (k) { sheet_(SHEETS[k]); });
-  console.log('Setup OK', JSON.stringify(cfg));
+  var kuota = MailApp.getRemainingDailyQuota(); // melempar error bila izin kirim email belum disetujui
+  console.log('Setup OK', JSON.stringify(cfg), 'Sisa kuota email hari ini: ' + kuota);
 }

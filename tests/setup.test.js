@@ -23,3 +23,17 @@ test('readConfig_ menolak config default yang belum diisi', () => {
   gas.ctx.setupSheets();
   assert.throws(() => gas.ctx.readConfig_(), /kantor_lat harus angka/);
 });
+
+test('checkSetup: membuat sheet baru di instalasi lama tanpa mengubah data, dan gagal bila izin email belum ada', () => {
+  const { setupGas } = require('./helpers/fixtures');
+  const gas = setupGas();
+  gas.ctx.console = { log() {}, warn() {}, error() {} };
+  delete gas.sheets.Libur;
+  delete gas.sheets.Pengumuman;
+  const peserta = JSON.stringify(gas.sheets.Peserta.rows);
+  gas.ctx.checkSetup();
+  assert.deepEqual(gas.sheets.Libur.rows, [['tanggal', 'keterangan']]);
+  assert.equal(JSON.stringify(gas.sheets.Peserta.rows), peserta);
+  gas.mail.unauthorized = true;
+  assert.throws(() => gas.ctx.checkSetup(), /send_mail/);
+});

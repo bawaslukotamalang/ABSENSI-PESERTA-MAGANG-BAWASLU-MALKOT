@@ -90,7 +90,7 @@ test('instalasi lama tanpa sheet Libur/Pengumuman tetap jalan; sheet dibuat saat
   delete gas.sheets.Libur;
   delete gas.sheets.Pengumuman;
   const me = gas.call('me', ANI).data;
-  assert.deepEqual([me.versi, me.libur, me.pengumuman], [3, [], []]);
+  assert.deepEqual([me.versi, me.libur, me.pengumuman], [4, [], []]);
   assert.equal(gas.call('admin.rekap', ADMIN, { bulan: '2026-10' }).ok, true);
   assert.equal(gas.call('admin.libur.save', ADMIN, { tanggal: '2026-12-25', keterangan: 'Natal' }).data.libur.length, 1);
   assert.deepEqual(gas.sheets.Libur.rows[0], ['tanggal', 'keterangan']);
@@ -116,4 +116,41 @@ test('admin.rekap.peserta: rincian harian cocok dengan ringkasan dan hanya milik
   assert.match(gas.call('admin.rekap.peserta', ADMIN, { email: 'x@gmail.com', bulan: '2026-10' }).error, /tidak ditemukan/);
   assert.match(gas.call('admin.rekap.peserta', ADMIN, { email: 'budi@gmail.com', bulan: '2026-09' }).error, /Tidak ada data/);
   assert.equal(gas.call('admin.rekap.peserta', ANI, { email: 'ani@gmail.com', bulan: '2026-10' }).code, 'FORBIDDEN');
+});
+
+const PENGUMUMAN = { judul: 'Apel\npagi', isi: 'Kumpul pukul 07.30.', sampai: '2026-10-09' };
+
+test('email pengumuman: hanya ke peserta aktif, satu per orang, tidak terkirim dobel', () => {
+  const gas = setupGas();
+  gas.sheets.Peserta.appendRow(['nonaktif@gmail.com', 'N', '', 'N', '2026-09-01', '2026-12-31']);
+  gas.sheets.Peserta.appendRow(['selesai@gmail.com', 'S', '', 'Y', '2026-08-01', '2026-10-01']);
+  gas.sheets.Peserta.appendRow(['budi@gmail.com', 'Budi', '', 'Y', '2026-09-01', '2026-12-31']);
+  gas.sheets.Peserta.appendRow([' BUDI@gmail.com', 'Budi', '', 'Y', '2026-09-01', '2026-12-31']);
+  assert.equal(gas.call('admin.pengumuman.add', ADMIN, PENGUMUMAN).data.email, undefined);
+  assert.equal(gas.mails.length, 0); // tanpa centang: tidak ada email
+  const res = gas.call('admin.pengumuman.add', ADMIN, { ...PENGUMUMAN, email: true }).data;
+  assert.deepEqual(res.email, { terkirim: 2, gagal: 0, pesan: '' });
+  assert.equal(res.pengumuman.length, 1);
+  assert.deepEqual(gas.mails.map((m) => m.to), ['ani@gmail.com', 'budi@gmail.com']);
+  assert.equal(gas.mails[0].subject, '[Magang Bawaslu] Apel pagi');
+  assert.match(gas.mails[0].body, /^Halo Ani,[\s\S]*Kumpul pukul 07\.30\.[\s\S]*https:\/\//);
+  assert.match(gas.call('admin.pengumuman.add', ADMIN, { ...PENGUMUMAN, email: true }).data.email.pesan, /sudah pernah dikirim/);
+  assert.equal(gas.mails.length, 2);
+});
+
+test('email pengumuman: kuota habis, izin belum ada, atau satu alamat gagal tidak menggagalkan pengumuman', () => {
+  const kirim = (atur) => {
+    const gas = setupGas();
+    gas.sheets.Peserta.appendRow(['budi@gmail.com', 'Budi', '', 'Y', '2026-09-01', '2026-12-31']);
+    Object.assign(gas.mail, atur);
+    const res = gas.call('admin.pengumuman.add', ADMIN, { ...PENGUMUMAN, email: true });
+    assert.equal(res.ok, true);
+    assert.equal(res.data.pengumuman.length, 1);
+    return { email: res.data.email, n: gas.mails.length };
+  };
+  const kuota = kirim({ quota: 1 });
+  assert.match(kuota.email.pesan, /kuota email hari ini 1, dibutuhkan 2/);
+  assert.equal(kuota.n, 0);
+  assert.match(kirim({ unauthorized: true }).email.pesan, /izin kirim email/);
+  assert.deepEqual(kirim({ failFor: 'ani@gmail.com' }).email, { terkirim: 1, gagal: 1, pesan: '' });
 });

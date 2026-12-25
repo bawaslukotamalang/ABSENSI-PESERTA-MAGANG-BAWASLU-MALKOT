@@ -26,7 +26,7 @@ let role = 'peserta';
 let absensi = null;
 let commitThenReject = true; // sekali: check-in tersimpan tapi responsnya ditolak (meniru retry setelah request yang sebenarnya sukses)
 let htmlForMe = false; // sekali-sekali: 'me' dijawab HTML (mis. halaman login Apps Script) untuk menguji deployment salah setting
-let versi = 3; // undefined = Apps Script lama (fitur baru harus tersembunyi)
+let versi = 4; // undefined = Apps Script lama (fitur baru harus tersembunyi)
 const info = { libur: [], pengumuman: [] };
 let koreksi = null;
 let delayCheckinMs = 0; // tahan respons check-in supaya double submit bisa diuji
@@ -66,7 +66,7 @@ function handle(action, data) {
     case 'admin.logbook': return [{ tanggal: '2026-10-07', nama: 'Ani', email: 'ani@gmail.com', kegiatan: '=cmd', link_lampiran: '' }];
     case 'admin.absensi.koreksi': koreksi = data; return { status: data.status };
     case 'admin.info': return info;
-    case 'admin.pengumuman.add': info.pengumuman.push({ id: 'p1', ...data }); return info;
+    case 'admin.pengumuman.add': info.pengumuman.push({ id: 'p1', ...data }); return { ...info, email: data.email ? { terkirim: 3, gagal: 0, pesan: '' } : undefined };
     case 'admin.libur.save': info.libur.push(data); return info;
     case 'admin.libur.delete': info.libur = info.libur.filter((l) => l.tanggal !== data.tanggal); return info;
     default: throw new Error('aksi ' + action);
@@ -320,7 +320,7 @@ function handle(action, data) {
   await page.click('nav >> text=Logbook'); await page.getByRole('cell', { name: '=cmd' }).waitFor(); step('admin logbook (teks tidak dieksekusi)');
   await toTab('Info'); await page.getByText('Belum ada pengumuman.').waitFor();
   await page.getByLabel('Judul').fill('Apel pagi'); await page.getByLabel('Isi pengumuman').fill('Kumpul di halaman');
-  await page.click('text=Kirim pengumuman'); await page.locator('.info-item', { hasText: 'Apel pagi' }).waitFor();
+  await page.click('text=Kirim pengumuman'); await page.locator('.info-item', { hasText: 'Apel pagi' }).waitFor(); await page.getByText('dikirim ke email 3 peserta').waitFor();
   await page.getByLabel('Tanggal libur').fill('2026-10-07'); await page.getByLabel('Keterangan').fill('Cuti bersama');
   await page.click('text=Tambah hari libur'); await page.locator('.item', { hasText: 'Cuti bersama' }).waitFor();
   assert((await scrollWidth()) <= 390, 'scroll horizontal di Info');
@@ -332,7 +332,7 @@ function handle(action, data) {
   assert((await page.getByRole('button', { name: /Koreksi/ }).count()) === 0, 'tombol Koreksi tampil di backend lama'); 
   await toTab('Rekap'); const dl4 = page.waitForEvent('download'); await page.getByRole('button', { name: 'Download CSV Ani' }).click();
   assert(fs.readFileSync(await (await dl4).path(), 'utf8').includes('Hadir;4') && (await page.getByRole('button', { name: 'Download PDF Ani' }).count()) === 0, 'rekap per peserta di backend lama salah'); step('backend lama: fitur baru tersembunyi, sisanya jalan');
-  versi = 3;
+  versi = 4;
 
   // (c) Tidak ada form kotor, di tab Rekap: hilang ≥5 menit → dimuat ulang tapi tetap di tab Rekap (filter tidak dipertahankan)
   await page.click('nav >> text=Rekap'); await page.getByRole('cell', { name: 'Ani', exact: true }).waitFor();

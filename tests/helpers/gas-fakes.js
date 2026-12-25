@@ -50,6 +50,8 @@ function createGas({ tokenInfo = {}, now = new Date('2026-10-07T00:15:00Z') } = 
   const files = {};
   const cache = {};
   let fileSeq = 0;
+  const mails = [];
+  const mail = { quota: 100, failFor: null, unauthorized: false };
   const fetchCalls = [];
   let flushCalls = 0;
 
@@ -109,6 +111,10 @@ function createGas({ tokenInfo = {}, now = new Date('2026-10-07T00:15:00Z') } = 
         },
       }),
     },
+    MailApp: {
+      getRemainingDailyQuota: () => { if (mail.unauthorized) throw new Error('Izin script.send_mail belum diberikan'); return mail.quota; },
+      sendEmail: (m) => { if (m.to === mail.failFor) throw new Error('alamat ditolak'); mails.push(m); },
+    },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
     UrlFetchApp: {
       fetch(url) {
@@ -143,7 +149,7 @@ function createGas({ tokenInfo = {}, now = new Date('2026-10-07T00:15:00Z') } = 
     return rest.map((r) => Object.fromEntries(headers.map((h, i) => [h, r[i] ?? ''])));
   }
 
-  return { ctx, sheets, files, fetchCalls, get flushCalls() { return flushCalls; }, call, rowsOf, setNow: (d) => { now = d; } };
+  return { ctx, sheets, files, mails, mail, fetchCalls, get flushCalls() { return flushCalls; }, call, rowsOf, setNow: (d) => { now = d; } };
 }
 
 module.exports = { createGas };

@@ -111,17 +111,65 @@ function handleAdminLiburSave_(ctx) {
   });
 }
 
+var SITUS = 'https://bawaslukotamalang.github.io/ABSENSI-PESERTA-MAGANG-BAWASLU-MALKOT/';
+
+/** Kirim pengumuman ke email peserta aktif. Tidak pernah melempar error: pengumumannya sendiri sudah tersimpan. */
+function kirimEmailPengumuman_(p, today) {
+  var hasil = { terkirim: 0, gagal: 0, pesan: '' };
+  try {
+    var penerima = penerimaEmail(readAll_(SHEETS.PESERTA), today);
+    if (!penerima.length) {
+      hasil.pesan = 'Tidak ada peserta aktif.';
+      return hasil;
+    }
+    var sisa = MailApp.getRemainingDailyQuota();
+    if (sisa < penerima.length) {
+      hasil.gagal = penerima.length;
+      hasil.pesan = 'Sisa kuota email hari ini ' + sisa + ', dibutuhkan ' + penerima.length + '. Coba lagi besok.';
+      return hasil;
+    }
+    // Satu email per orang supaya alamat peserta lain tidak terlihat.
+    penerima.forEach(function (o) {
+      try {
+        var m = isiEmailPengumuman(p, o.nama, SITUS);
+        MailApp.sendEmail({ to: o.email, subject: m.subject, body: m.body, name: 'Presensi Magang Bawaslu Kota Malang' });
+        hasil.terkirim++;
+      } catch (e) {
+        console.warn('Gagal kirim email ke ' + o.email, e);
+        hasil.gagal++;
+      }
+    });
+  } catch (e) {
+    console.error('Email pengumuman gagal', e);
+    hasil.pesan = 'Email tidak bisa dikirim. Pastikan izin kirim email Apps Script sudah disetujui.';
+  }
+  return hasil;
+}
+
 function handleAdminPengumumanAdd_(ctx) {
   var v = validatePengumuman(ctx.data, ctx.now.tanggal);
   if (!v.ok) throw userError_(v.error);
-  return withLock_(function () {
+  var p = v.pengumuman;
+  var kirim = false;
+  withLock_(function () {
     ensureSheet_(SHEETS.PENGUMUMAN);
-    var p = v.pengumuman;
     // Frontend mengulang request saat koneksi putus: pengumuman yang persis sama tidak ditulis dua kali.
-    var dobel = readAll_(SHEETS.PENGUMUMAN).some(function (r) { return r.judul === p.judul && r.isi === p.isi && r.sampai === p.sampai; });
-    if (!dobel) insert_(SHEETS.PENGUMUMAN, { id: Utilities.getUuid(), judul: p.judul, isi: p.isi, sampai: p.sampai, dibuat: ctx.now.iso });
-    return handleAdminInfo_();
+    var lama = readAll_(SHEETS.PENGUMUMAN).filter(function (r) { return r.judul === p.judul && r.isi === p.isi && r.sampai === p.sampai; })[0];
+    var id = lama ? lama.id : Utilities.getUuid();
+    if (!lama) insert_(SHEETS.PENGUMUMAN, { id: id, judul: p.judul, isi: p.isi, sampai: p.sampai, dibuat: ctx.now.iso });
+    // Tandai sebelum mengirim (6 jam): klik atau request terulang tidak mengirim email yang sama dua kali.
+    var cache = CacheService.getScriptCache();
+    if (ctx.data.email === true && !cache.get('mail_' + id)) {
+      cache.put('mail_' + id, '1', 21600);
+      kirim = true;
+    }
   });
+  // Di luar lock: mengirim puluhan email butuh waktu dan tidak boleh menahan peserta yang sedang absen.
+  var out = handleAdminInfo_();
+  if (ctx.data.email === true) {
+    out.email = kirim ? kirimEmailPengumuman_(p, ctx.now.tanggal) : { terkirim: 0, gagal: 0, pesan: 'Email pengumuman ini sudah pernah dikirim.' };
+  }
+  return out;
 }
 
 /** Hapus satu baris berdasarkan kunci. Sudah tidak ada = berhasil (aman bila request terulang). */

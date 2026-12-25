@@ -7,6 +7,8 @@ export function renderInfo(el, me) {
   const judul = h('input', { type: 'text', maxlength: 100, placeholder: 'Contoh: Apel pagi Senin' });
   const isi = h('textarea', { rows: 4, maxlength: 1000 });
   const sampai = h('input', { type: 'date', min: me.today, value: addDays(me.today, 7) });
+  const lewatEmail = h('input', { type: 'checkbox', checked: true });
+  const bisaEmail = Number(me.versi) >= 4; // butuh backend versi 4
   const tglLibur = h('input', { type: 'date' });
   const ketLibur = h('input', { type: 'text', maxlength: 100, placeholder: 'Contoh: Cuti bersama' });
   const kirimBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Kirim pengumuman');
@@ -18,13 +20,15 @@ export function renderInfo(el, me) {
   [judul, isi, tglLibur, ketLibur].forEach((x) => { x.addEventListener('input', updateDirty); x.addEventListener('change', updateDirty); });
 
   /** Kirim perubahan; server membalas daftar terbaru. Mengembalikan true bila berhasil. */
-  async function kirim(btn, action, data, pesan) {
+  async function kirim(btn, action, data, pesan, opts) {
     let ok = false;
     setBusy(btn, true, 'Memproses...');
     await withBusy(async () => {
       try {
-        show(await api(action, data));
-        toast(pesan, 'success');
+        const res = await api(action, data, opts);
+        show(res);
+        const [teks, jenis] = typeof pesan === 'function' ? pesan(res) : [pesan, 'success'];
+        toast(teks, jenis);
         ok = true;
       } catch (e) {
         toast(e.message, 'error');
@@ -56,17 +60,26 @@ export function renderInfo(el, me) {
     listLibur.replaceChildren(...(data.libur.length ? data.libur.map(barisLibur) : [h('p', { class: 'muted small info-item' }, 'Belum ada hari libur.')]));
   }
 
+  /** Pengumuman sudah tersimpan; laporkan apa adanya kalau emailnya tidak (semua) terkirim. */
+  const hasilPengumuman = ({ email }) => {
+    if (!email) return ['Pengumuman tayang di dasbor peserta.', 'success'];
+    if (email.pesan) return [`Pengumuman tayang, tapi email tidak dikirim. ${email.pesan}`, 'error'];
+    if (email.gagal) return [`Pengumuman tayang. Email terkirim ke ${email.terkirim} peserta, gagal ke ${email.gagal}.`, 'error'];
+    return [`Pengumuman tayang dan dikirim ke email ${email.terkirim} peserta.`, 'success'];
+  };
+
   const formPengumuman = h('form', { class: 'card', novalidate: true, onsubmit: async (ev) => {
     ev.preventDefault();
     if (kirimBtn.disabled) return;
-    if (await kirim(kirimBtn, 'admin.pengumuman.add', { judul: judul.value, isi: isi.value, sampai: sampai.value }, 'Pengumuman tayang di dasbor peserta.')) {
+    if (await kirim(kirimBtn, 'admin.pengumuman.add', { judul: judul.value, isi: isi.value, sampai: sampai.value, email: bisaEmail && lewatEmail.checked }, hasilPengumuman, { timeoutMs: 120_000 })) {
       judul.value = '';
       isi.value = '';
       updateDirty();
     }
   } },
   h('h3', {}, 'Pengumuman'), h('p', { class: 'muted small' }, 'Tampil di bagian atas dasbor semua peserta sampai tanggal yang dipilih.'),
-  h('label', {}, 'Judul', judul), h('label', {}, 'Isi pengumuman', isi), h('label', {}, 'Tayang sampai', sampai), kirimBtn, listPengumuman);
+  h('label', {}, 'Judul', judul), h('label', {}, 'Isi pengumuman', isi), h('label', {}, 'Tayang sampai', sampai),
+  bisaEmail ? h('label', { class: 'check' }, lewatEmail, 'Kirim juga ke email peserta aktif') : null, kirimBtn, listPengumuman);
 
   const formLibur = h('form', { class: 'card', novalidate: true, onsubmit: async (ev) => {
     ev.preventDefault();

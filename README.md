@@ -53,6 +53,8 @@ Pakai akun Google milik kantor/admin (bukan akun pribadi peserta), karena semua 
 
 **Update kode backend:** tempel perubahan di editor, lalu buka **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. Dengan cara ini URL-nya tetap sama. Jangan pakai "New deployment", karena URL-nya akan berubah.
 
+**Update ke versi 4 (email pengumuman):** `appsscript.json` mendapat izin baru `script.send_mail`. Setelah menempel kode dan `appsscript.json`, jalankan `checkSetup` di editor dan setujui izinnya **sebelum** men-deploy versi baru; kalau tidak, seluruh API berhenti sampai izin disetujui. Akun Gmail biasa dibatasi sekitar 100 penerima email per hari.
+
 **Update ke versi 3 (koreksi presensi, hari libur, pengumuman, rekap per peserta):** file yang berubah adalah `Core`, `Repo`, `Setup`, `Api`, `HandlersPeserta`, dan `HandlersAdmin`. Sheet `Libur` dan `Pengumuman` dibuat otomatis saat pertama kali dipakai. Sebelum backend diperbarui, frontend menyembunyikan tab Info dan tombol Koreksi, dan unduhan rekap per peserta hanya berisi ringkasan CSV.
 
 ## Deploy frontend

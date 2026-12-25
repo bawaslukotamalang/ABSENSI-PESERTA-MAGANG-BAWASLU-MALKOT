@@ -353,6 +353,26 @@ function validatePengumuman(input, today) {
   return { ok: true, pengumuman: { judul: judul, isi: isi, sampai: input.sampai } };
 }
 
+/** Penerima email pengumuman: peserta aktif dalam periode magang, tanpa alamat ganda. */
+function penerimaEmail(pesertaList, today) {
+  var sudah = {};
+  return pesertaList.filter(function (p) {
+    var email = normEmail_(p.email);
+    if (!isPesertaActive(p, today) || email.indexOf('@') < 1 || sudah[email]) return false;
+    sudah[email] = true;
+    return true;
+  }).map(function (p) { return { email: normEmail_(p.email), nama: p.nama }; });
+}
+
+function isiEmailPengumuman(p, nama, situs) {
+  return {
+    subject: '[Magang Bawaslu] ' + p.judul.replace(/\s+/g, ' '),
+    body: 'Halo ' + (nama || 'Peserta Magang') + ',\n\n' + p.judul + '\n\n' + p.isi +
+      '\n\nPengumuman ini juga tampil di dasbor presensi:\n' + situs +
+      '\n\nEmail otomatis dari sistem presensi magang Bawaslu Kota Malang.'
+  };
+}
+
 /* ---------- Rekap ---------- */
 
 function monthBounds(bulan) {
