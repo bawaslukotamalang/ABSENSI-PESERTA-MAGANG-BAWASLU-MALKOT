@@ -27,7 +27,7 @@ test('buildRekap: hitung hadir/wfo/wfh/izin/sakit/telat/tanpa keterangan', () =>
   ];
   // Hari kerja 1–7 Okt: 1,2,5,6,7 = 5 hari; tercatat 1,2,5; hari ini (7) belum dihitung alpa → tanpa keterangan 1 (hanya 6)
   assert.deepEqual(core.buildRekap(peserta, absensi, '2026-10', '2026-10-07', '08:00'), [
-    { email: 'ani@gmail.com', nama: 'Ani', instansi: 'UB', hariKerja: 5, hadir: 2, wfo: 1, wfh: 1, izin: 0, sakit: 1, telat: 1, tanpaKeterangan: 1 },
+    { email: 'ani@gmail.com', nama: 'Ani', instansi: 'UB', hariKerja: 5, hadir: 2, wfo: 1, wfh: 1, izin: 0, sakit: 1, telat: 1, lupaMasuk: 0, lupaPulang: 2, tanpaKeterangan: 1 },
   ]);
 });
 

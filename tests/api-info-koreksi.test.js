@@ -46,7 +46,7 @@ test('koreksi: input tidak valid ditolak tanpa menulis apa pun', () => {
   const gas = setupGas();
   const cases = [
     [{ email: 'lain@gmail.com' }, /tidak ditemukan/], [{ tanggal: '2026-10-08' }, /akan datang/],
-    [{ tanggal: '2026-08-01' }, /periode magang/], [{ tanggal: 'x' }, /Tanggal tidak valid/], [{ alasan: 'ya' }, /Alasan/],
+    [{ tanggal: '2026-08-01' }, /periode magang/], [{ tanggal: 'x' }, /Tanggal tidak valid/], [{ alasan: 'ya' }, /alasan minimal 5/],
     [{ status: 'Bolos' }, /Status/], [{ mode: '' }, /mode/], [{ jam_masuk: '' }, /Jam masuk/],
     [{ jam_pulang: '25:00' }, /Jam pulang/], [{ jam_pulang: '07:00' }, /setelah jam masuk/],
   ];
@@ -90,7 +90,7 @@ test('instalasi lama tanpa sheet Libur/Pengumuman tetap jalan; sheet dibuat saat
   delete gas.sheets.Libur;
   delete gas.sheets.Pengumuman;
   const me = gas.call('me', ANI).data;
-  assert.deepEqual([me.versi, me.libur, me.pengumuman], [4, [], []]);
+  assert.deepEqual([me.versi, me.libur, me.pengumuman], [5, [], []]);
   assert.equal(gas.call('admin.rekap', ADMIN, { bulan: '2026-10' }).ok, true);
   assert.equal(gas.call('admin.libur.save', ADMIN, { tanggal: '2026-12-25', keterangan: 'Natal' }).data.libur.length, 1);
   assert.deepEqual(gas.sheets.Libur.rows[0], ['tanggal', 'keterangan']);
@@ -153,4 +153,33 @@ test('email pengumuman: kuota habis, izin belum ada, atau satu alamat gagal tida
   assert.equal(kuota.n, 0);
   assert.match(kirim({ unauthorized: true }).email.pesan, /izin kirim email/);
   assert.deepEqual(kirim({ failFor: 'ani@gmail.com' }).email, { terkirim: 1, gagal: 1, pesan: '' });
+});
+
+test('koreksi: keterangan lupa/telat tersimpan, terhitung di rekap, dan bisa dibetulkan', () => {
+  const gas = setupGas();
+  const rekap = () => gas.call('admin.rekap', ADMIN, { bulan: '2026-10' }).data[0];
+  let res = koreksi(gas, { tanggal: '2026-10-05', jenis: ['LUPA_CHECKOUT', 'NGAWUR'], alasan: '' });
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.data.flags, 'KOREKSI_ADMIN,LUPA_CHECKOUT');
+  assert.match(res.data.catatan, /: Lupa absen pulang \(semula belum absen\)/);
+  koreksi(gas, { tanggal: '2026-10-06', jenis: ['LUPA_CHECKIN', 'TELAT_ABSEN'], alasan: 'HP mati' });
+  let r = rekap();
+  assert.deepEqual([r.hadir, r.telat, r.lupaMasuk, r.lupaPulang], [2, 1, 1, 1]);
+  assert.equal(gas.call('admin.rekap.peserta', ADMIN, { email: 'ani@gmail.com', bulan: '2026-10' }).data.rincian.find((d) => d.tanggal === '2026-10-06').telat, 'Ya');
+  assert.match(gas.call('absen.riwayat', ANI, { bulan: '2026-10' }).data[0].flags, /LUPA_CHECKIN/); // terlihat peserta
+  res = koreksi(gas, { tanggal: '2026-10-06', jenis: ['LUPA_CHECKIN'], alasan: '' }); // salah pilih dibetulkan
+  assert.equal(res.data.flags, 'KOREKSI_ADMIN,LUPA_CHECKIN');
+  r = rekap();
+  assert.deepEqual([r.telat, r.lupaMasuk], [0, 1]);
+  assert.match(koreksi(gas, { jenis: [], alasan: '' }).error, /Pilih keterangan/);
+  assert.match(koreksi(gas, { status: 'Izin', jenis: ['LUPA_CHECKIN'], alasan: '' }).error, /Pilih keterangan/);
+});
+
+test('lupa absen pulang terhitung otomatis setelah harinya lewat, belum pada hari yang sama', () => {
+  const gas = setupGas();
+  checkin(gas);
+  const lupa = () => gas.call('admin.rekap', ADMIN, { bulan: '2026-10' }).data[0].lupaPulang;
+  assert.equal(lupa(), 0);
+  gas.sheets.Absensi.rows[1][2] = '2026-10-06';
+  assert.equal(lupa(), 1);
 });

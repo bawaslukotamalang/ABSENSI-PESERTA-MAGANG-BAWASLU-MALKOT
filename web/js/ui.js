@@ -153,7 +153,30 @@ export function formatJam(jam) {
   return String(jam ?? '').slice(0, 5);
 }
 
-const FLAG_TEKS = { AKURASI_RENDAH: 'Akurasi GPS rendah', KOREKSI_ADMIN: 'Dikoreksi admin' };
+const FLAG_TEKS = { AKURASI_RENDAH: 'Akurasi GPS rendah', KOREKSI_ADMIN: 'Dikoreksi admin', LUPA_CHECKIN: 'Lupa absen masuk', LUPA_CHECKOUT: 'Lupa absen pulang', TELAT_ABSEN: 'Telat absen' };
+/** Keterangan yang bisa dipilih admin saat koreksi (sama dengan CORE_JENIS_KOREKSI di Core.js). */
+export const JENIS_KOREKSI = ['LUPA_CHECKIN', 'LUPA_CHECKOUT', 'TELAT_ABSEN'].map((id) => [id, FLAG_TEKS[id]]);
+const BUKAN_CURIGA = new Set(['KOREKSI_ADMIN', ...JENIS_KOREKSI.map(([id]) => id)]);
+
+export const daftarFlag = (flags) => String(flags ?? '').split(',').map((f) => f.trim()).filter(Boolean);
+/** Hanya flag yang perlu diperiksa admin (mis. GPS tidak akurat), tanpa tanda koreksi. */
+export const flagCuriga = (flags) => daftarFlag(flags).filter((f) => !BUKAN_CURIGA.has(f)).join(',');
+
+/**
+ * Tanda untuk satu hari presensi: telat, lupa absen, dikoreksi. Telat dan lupa pulang juga dihitung otomatis
+ * tanpa menunggu koreksi, dengan aturan yang sama seperti rekap di server.
+ */
+export function tandaHari(r, { batasTelat, today }) {
+  if (r.status !== 'Masuk') return daftarFlag(r.flags).includes('KOREKSI_ADMIN') ? ['Dikoreksi admin'] : [];
+  const f = new Set(daftarFlag(r.flags));
+  const jam = String(r.jam_masuk || '').padStart(8, '0');
+  return [
+    f.has('TELAT_ABSEN') ? 'Telat absen' : r.telat === 'Ya' || (r.jam_masuk && jam > `${batasTelat}:00`) ? 'Telat' : null,
+    f.has('LUPA_CHECKIN') ? 'Lupa absen masuk' : null,
+    f.has('LUPA_CHECKOUT') || (!r.jam_pulang && r.tanggal < today) ? 'Lupa absen pulang' : null,
+    f.has('KOREKSI_ADMIN') ? 'Dikoreksi admin' : null,
+  ].filter(Boolean);
+}
 /** Kode flag backend → teks yang mudah dibaca; kode tak dikenal ditampilkan apa adanya. */
 export function formatFlags(flags) {
   return String(flags ?? '').split(',').filter(Boolean).map((f) => {

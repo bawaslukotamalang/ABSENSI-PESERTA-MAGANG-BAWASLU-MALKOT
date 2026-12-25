@@ -70,6 +70,9 @@ body.app {
 .card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #f0efed; } .card-foot .btn:first-of-type { margin-left: auto; } .card-foot.start .btn { margin-left: 0; }
 .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0 0 52px; color: #57534e; font-size: .8rem; font-weight: 500; } .meta span { display: inline-flex; align-items: center; gap: 5px; } .meta .icon { width: 15px; height: 15px; color: #8a837d; }
 
+.tanda { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.app .modal .check { margin: 0; font-size: .9rem; font-weight: 500; } .app .check input { width: 20px; min-height: 0; }
+
 /* ---------- Form & tombol ---------- */
 .app .btn { border-color: var(--border); border-radius: 12px; font-weight: 600; } .app .btn .icon { width: 17px; height: 17px; } .app .btn.primary { border-color: var(--primary); font-weight: 700; } .app .btn.primary:disabled { border-color: #e7e5e4; background: #e7e5e4; }
 .app .btn.small { min-height: 38px; padding: 5px 12px; } .app .btn.small .icon { width: 15px; height: 15px; }

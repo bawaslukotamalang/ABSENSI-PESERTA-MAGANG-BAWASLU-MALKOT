@@ -1,10 +1,9 @@
 import { api } from './api.js';
-import { h, icon, formatTanggal, formatFlags, loadInto, monthOf } from './ui.js';
+import { h, icon, formatTanggal, formatFlags, flagCuriga, loadInto, monthOf } from './ui.js';
 import { liburNotice } from './dashboard.js';
 import { AI, pageHead, person, kpi, iconBox, pill, ringSvg } from './komponen.js';
 
-/** Flag yang perlu diperiksa admin (koreksi oleh admin sendiri tidak termasuk). */
-const mencurigakan = (r) => String(r.absensi?.flags || '').split(',').some((f) => f && f !== 'KOREKSI_ADMIN');
+const mencurigakan = (r) => Boolean(flagCuriga(r.absensi?.flags));
 
 /** Kartu status: ikon, judul, label kanan, lalu keterangan atau daftar nama. */
 function statusCard(d, tone, title, label, text, rows) {
@@ -43,7 +42,7 @@ export function renderDasborAdmin(el, me) {
         belum.map((r) => h('li', {}, h('span', {}, r.nama), h('span', { class: 'muted small' }, r.instansi)))),
       statusCard(AI.perisai, flagged.length ? 'amber' : 'sky', `Perlu dicek (${flagged.length})`, flagged.length ? pill('Cek', 'amber') : kosong ? null : pill('Aman', 'sky'),
         'Tidak ada tanda mencurigakan hari ini.',
-        flagged.map((r) => h('li', {}, h('span', {}, r.nama), h('span', { class: 'warn small' }, formatFlags(r.absensi.flags))))),
+        flagged.map((r) => h('li', {}, h('span', {}, r.nama), h('span', { class: 'warn small' }, formatFlags(flagCuriga(r.absensi.flags)))))),
       h('div', { class: 'card' },
         h('div', { class: 'card-title' }, iconBox(AI.awas, 'amber small'), h('h3', {}, 'Paling sering telat bulan ini')),
         telat.length ? h('div', { class: 'late-list' }, telat.map((r) => person(r.nama, r.instansi, pill(`${r.telat}x`, 'amber')))) : h('p', { class: 'muted small' }, 'Belum ada yang telat bulan ini.')));

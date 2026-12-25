@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { h, table, formatTanggal, formatBulan, formatJam } from './ui.js';
+import { h, table, formatTanggal, formatBulan, formatJam, tandaHari } from './ui.js';
 
 /** Gabungkan presensi dan logbook satu bulan menjadi satu baris per tanggal, urut dari awal bulan. */
 export function gabungLaporan(absensi, logbook) {
@@ -21,15 +21,15 @@ export function buangLaporan() {
 export async function cetakLaporan(me, bulan, batal = () => false) {
   const [absensi, logbook] = await Promise.all([api('absen.riwayat', { bulan }), api('logbook.list', { bulan })]);
   if (batal()) return; // tab sudah ditinggalkan saat data dimuat
-  const rows = gabungLaporan(absensi, logbook);
+  const rows = gabungLaporan(absensi, logbook).map((r) => ({ ...r, tanda: tandaHari(r, { batasTelat: me.config.batasTelat, today: me.today }).join(', ') }));
   if (!rows.length) throw new Error('Belum ada presensi atau logbook di bulan ini.');
   const n = (s) => absensi.filter((r) => r.status === s).length;
   cetak(me, bulan, `${n('Masuk')} hadir, ${n('Izin')} izin, ${n('Sakit')} sakit`, rows);
 }
 
-/** Cetak rekap satu peserta dari data admin.rekap.peserta. */
+/** Cetak rekap satu peserta dari data admin.rekap.peserta; tiap baris rincian sudah punya teks `tanda`. */
 export function cetakRekapPeserta({ rekap: r, rincian }, bulan) {
-  cetak(r, bulan, `${r.hadir} hadir dari ${r.hariKerja} hari kerja (WFO ${r.wfo}, WFH ${r.wfh}), ${r.izin} izin, ${r.sakit} sakit, ${r.telat} telat, ${r.tanpaKeterangan} tanpa keterangan`, rincian);
+  cetak(r, bulan, `${r.hadir} hadir dari ${r.hariKerja} hari kerja (WFO ${r.wfo}, WFH ${r.wfh}), ${r.izin} izin, ${r.sakit} sakit, ${r.telat} telat, ${r.lupaPulang ? `${r.lupaPulang} lupa absen pulang, ` : ''}${r.lupaMasuk ? `${r.lupaMasuk} lupa absen masuk, ` : ''}${r.tanpaKeterangan} tanpa keterangan`, rincian);
 }
 
 function cetak(orang, bulan, ringkasan, rows) {
@@ -42,6 +42,7 @@ function cetak(orang, bulan, ringkasan, rows) {
       { label: 'Tanggal', render: (r) => formatTanggal(r.tanggal) },
       { label: 'Status', key: 'status' }, { label: 'Mode', key: 'mode' },
       { label: 'Masuk', render: (r) => formatJam(r.jam_masuk) }, { label: 'Pulang', render: (r) => formatJam(r.jam_pulang) },
+      { label: 'Keterangan', key: 'tanda' },
       { label: 'Kegiatan', render: (r) => h('div', { class: 'multiline' }, r.kegiatan) },
     ], rows),
     h('div', { class: 'sign' }, 'Mengetahui,', h('br'), 'Pembimbing lapangan', h('div')));

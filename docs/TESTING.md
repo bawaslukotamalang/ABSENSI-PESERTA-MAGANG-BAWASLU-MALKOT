@@ -57,6 +57,7 @@ Jalankan setelah deploy backend dan frontend. Pakai minimal 1 HP Android (Chrome
 - [ ] Tambah peserta baru lalu login dengan akun itu berhasil. Edit menjadi nonaktif lalu login lagi ditolak.
 - [ ] Rekap: tombol CSV dan PDF di satu peserta hanya berisi data peserta itu, dan angkanya sama dengan tabel.
 - [ ] Koreksi: isi jam pulang peserta yang lupa absen; selfie lama tetap ada, alasan dan nilai semula tercatat di kolom `catatan`.
+- [ ] Koreksi dengan centang "Lupa absen pulang": tampil di Riwayat peserta, kartu Rekap, CSV, dan PDF.
 - [ ] Info: tambah hari libur, lalu pastikan "Hari Kerja" di Rekap berkurang; hapus lagi dan angkanya kembali.
 - [ ] Info: pengumuman dengan centang email sampai ke Gmail peserta aktif (cek juga folder Spam).
 - [ ] Info: pengumuman tampil di dasbor peserta setelah peserta membuka ulang aplikasi.

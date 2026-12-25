@@ -1,6 +1,6 @@
 import { api } from './api.js';
-import { h, icon, clear, toast, setBusy, monthOf, addDays, formatTanggal, formatBulan, segmented, badge, tabs, loadInto, stats, formatJam } from './ui.js';
-import { AI, iconBtn, tiles, emptyState } from './komponen.js';
+import { h, icon, clear, toast, setBusy, monthOf, addDays, formatTanggal, formatBulan, segmented, badge, tabs, loadInto, stats, formatJam, tandaHari } from './ui.js';
+import { AI, iconBtn, tiles, emptyState, tandaPills } from './komponen.js';
 import { prepareUpload } from './file.js';
 import { captureFlow, handleSubmitError } from './capture.js';
 import { renderDasborPeserta } from './dashboard.js';
@@ -183,6 +183,7 @@ function renderRiwayat(el, me) {
     ]), h('div', { class: 'cards' }, rows.map((r) => h('article', { class: 'card' },
       h('div', { class: 'day-head' }, h('h3', {}, formatTanggal(r.tanggal)), badge(r.status)),
       r.status === 'Masuk' ? tiles([['Mode', r.mode || '-'], ['Masuk', formatJam(r.jam_masuk) || '-'], ['Pulang', formatJam(r.jam_pulang) || '-']]) : null,
+      tandaPills(tandaHari(r, { batasTelat: me.config.batasTelat, today: me.today })),
       r.catatan ? h('p', { class: 'muted small multiline' }, r.catatan) : null))))
     : emptyState(AI.kalender, 'Belum ada data presensi', `Belum ada catatan kehadiran di ${formatBulan(month.value)}.`)));
   let disposed = false;

@@ -82,6 +82,11 @@ export function pill(text, tone) {
   return h('span', { class: `pill ${tone || ''}` }, text);
 }
 
+/** Deretan label tanda (telat, lupa absen, dikoreksi); null bila tidak ada. */
+export function tandaPills(list) {
+  return list.length ? h('div', { class: 'tanda' }, list.map((t) => pill(t, t === 'Dikoreksi admin' ? 'sky' : 'amber'))) : null;
+}
+
 /** Cincin persentase SVG. */
 export function ringSvg(pct, label) {
   const p = Math.round(pct);

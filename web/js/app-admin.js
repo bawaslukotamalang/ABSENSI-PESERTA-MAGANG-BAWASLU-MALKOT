@@ -1,6 +1,6 @@
 import { api } from './api.js';
-import { h, icon, toast, setBusy, link, thumb, monthOf, formatTanggal, table, badge, tabs, loadInto, modal, formatBulan, formatJam, formatFlags } from './ui.js';
-import { AI, pageHead, person, kpi, tiles, pill, iconBtn, emptyState, searchList } from './komponen.js';
+import { h, icon, toast, setBusy, link, thumb, monthOf, formatTanggal, table, badge, tabs, loadInto, modal, formatBulan, formatJam, formatFlags, flagCuriga, tandaHari } from './ui.js';
+import { AI, pageHead, person, kpi, tiles, pill, iconBtn, emptyState, searchList, tandaPills } from './komponen.js';
 import { toCsv, downloadCsv } from './csv.js';
 import { renderDasborAdmin } from './admin-dasbor.js';
 import { withBusy, setDirty } from './busy.js';
@@ -93,10 +93,11 @@ function renderHarian(el, me) {
     const bukti = [thumb(a?.link_selfie_masuk, 'Masuk'), thumb(a?.link_selfie_pulang, 'Pulang'), link(a?.link_surat, 'Surat'), link(mapsUrl(a?.lat_masuk, a?.lng_masuk), 'Lokasi')].filter(Boolean);
     return h('article', { class: 'card' }, person(r.nama, r.instansi, badge(a?.status)),
       a?.status === 'Masuk' ? tiles([['Mode', a.mode], ['Masuk', formatJam(a.jam_masuk) || '-'], ['Pulang', formatJam(a.jam_pulang) || '-'], ['Jarak', a.jarak_masuk ? `${a.jarak_masuk} m` : '-']]) : null,
-      a?.flags ? h('p', { class: 'flag' }, icon(AI.awas), formatFlags(a.flags)) : null,
+      a ? tandaPills(tandaHari({ ...a, tanggal: day }, { batasTelat: me.config.batasTelat, today: me.today })) : null,
+      flagCuriga(a?.flags) ? h('p', { class: 'flag' }, icon(AI.awas), formatFlags(flagCuriga(a.flags))) : null,
       a?.catatan ? h('p', { class: 'muted small multiline' }, a.catatan) : null,
       bukti.length || fiturBaru(me) ? h('div', { class: 'card-foot' }, bukti,
-        fiturBaru(me) ? iconBtn(AI.edit, 'Koreksi', { class: 'small', 'aria-label': `Koreksi presensi ${r.nama}`, onclick: () => { dialog = bukaKoreksi(r, day, load); } }) : null) : null);
+        fiturBaru(me) ? iconBtn(AI.edit, 'Koreksi', { class: 'small', 'aria-label': `Koreksi presensi ${r.nama}`, onclick: () => { dialog = bukaKoreksi(r, day, me, load); } }) : null) : null);
   };
   tanggal.addEventListener('change', load);
   el.append(pageHead('Presensi Harian', 'Pantau kehadiran peserta magang berdasarkan tanggal.'), toolbar(h('label', {}, 'Tanggal', tanggal), exp.button), out);
@@ -109,7 +110,8 @@ function renderHarian(el, me) {
 const REKAP_COLS = [
   { label: 'Nama', key: 'nama', cls: 'c-title' }, { label: 'Instansi', key: 'instansi', cls: 'c-sub muted' }, { label: 'Hari Kerja', key: 'hariKerja' },
   { label: 'Hadir', key: 'hadir' }, { label: 'WFO', key: 'wfo' }, { label: 'WFH', key: 'wfh' }, { label: 'Izin', key: 'izin' },
-  { label: 'Sakit', key: 'sakit' }, { label: 'Telat', key: 'telat' }, { label: 'Tanpa Ket.', key: 'tanpaKeterangan' },
+  { label: 'Sakit', key: 'sakit' }, { label: 'Telat', key: 'telat' }, { label: 'Lupa Masuk', key: 'lupaMasuk' }, { label: 'Lupa Pulang', key: 'lupaPulang' },
+  { label: 'Tanpa Ket.', key: 'tanpaKeterangan' },
 ];
 
 // Ekspor menambahkan Email setelah Nama (tabel di layar tidak, supaya muat di HP).
@@ -118,7 +120,7 @@ const REKAP_CSV = [REKAP_COLS[0], { label: 'Email', key: 'email' }, ...REKAP_COL
 const RINCIAN_CSV = [
   { label: 'Tanggal', key: 'tanggal' }, { label: 'Status', key: 'status' }, { label: 'Mode', key: 'mode' },
   { label: 'Jam Masuk', key: 'jam_masuk' }, { label: 'Jam Pulang', key: 'jam_pulang' }, { label: 'Telat', key: 'telat' },
-  { label: 'Kegiatan', key: 'kegiatan' }, { label: 'Tanda', key: 'tanda' }, { label: 'Catatan', key: 'catatan' },
+  { label: 'Kegiatan', key: 'kegiatan' }, { label: 'Keterangan', key: 'tanda' }, { label: 'Tanda GPS', key: 'gps' }, { label: 'Catatan', key: 'catatan' },
 ];
 
 /** CSV satu peserta: ringkasan sebulan di atas, lalu rincian per hari (bila ada). */
@@ -126,7 +128,7 @@ function csvPeserta(r, bulan, rincian) {
   const ringkasan = [{ k: 'Bulan', v: formatBulan(bulan) }, ...REKAP_CSV.map((c) => ({ k: c.label, v: r[c.key] }))];
   const atas = toCsv(ringkasan, [{ label: 'Rekap Presensi Magang', key: 'k' }, { label: '', key: 'v' }]);
   if (!rincian) return atas;
-  return `${atas}\r\n\r\n${toCsv(rincian.map((d) => ({ ...d, tanda: formatFlags(d.flags) })), RINCIAN_CSV)}`;
+  return `${atas}\r\n\r\n${toCsv(rincian.map((d) => ({ ...d, gps: formatFlags(flagCuriga(d.flags)) })), RINCIAN_CSV)}`;
 }
 
 function renderRekap(el, me) {
@@ -137,6 +139,7 @@ function renderRekap(el, me) {
     try {
       const data = lengkap ? await api('admin.rekap.peserta', { email: r.email, bulan }) : { rekap: r };
       if (disposed) return;
+      data.rincian = data.rincian?.map((d) => ({ ...d, tanda: tandaHari(d, { batasTelat: me.config.batasTelat, today: me.today }).join(', ') }));
       if (format === 'pdf') cetakRekapPeserta(data, bulan);
       else downloadCsv(`rekap-${bulan}-${r.nama.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`, csvPeserta(data.rekap, bulan, data.rincian));
     } catch (e) {
@@ -153,6 +156,7 @@ function renderRekap(el, me) {
     person(r.nama, r.instansi, pill(`${r.hadir} hadir`, r.hadir > 0 ? 'green' : '')),
     tiles([['Hari Kerja', r.hariKerja], ['Hadir', r.hadir, 'green'], ['WFO', r.wfo], ['WFH', r.wfh],
       ['Izin', r.izin, 'amber'], ['Sakit', r.sakit, 'rose'], ['Telat', r.telat, r.telat > 0 ? 'amber strong' : ''], ['Tanpa Ket.', r.tanpaKeterangan]]),
+    tandaPills([r.lupaPulang ? `${r.lupaPulang}x lupa absen pulang` : null, r.lupaMasuk ? `${r.lupaMasuk}x lupa absen masuk` : null].filter(Boolean)),
     h('div', { class: 'card-foot' }, h('span', { class: 'muted small' }, 'Unduh rekap'), tombolUnduh(r, bulan, 'csv'), lengkap ? tombolUnduh(r, bulan, 'pdf') : null));
   const load = () => {
     if (!month.value) month.value = monthOf(me.today);
@@ -165,7 +169,7 @@ function renderRekap(el, me) {
     return h('div', {},
       h('h2', { class: 'rekap-title' }, `Rekap Presensi Magang Bawaslu Malang, ${formatBulan(bulan)}`),
       h('details', { class: 'help no-print' }, h('summary', {}, icon(AI.tanya), h('span', {}, 'Cara membaca rekap'), icon(AI.panah)),
-        h('p', {}, `Hari kerja = Senin–Jumat dalam periode magang sampai hari ini. Hadir bisa termasuk kerja di akhir pekan. ${fiturBaru(me) ? 'Hari libur di tab Info tidak dihitung. ' : ''}Tanpa Ket. = hari kerja tanpa catatan presensi (hari ini belum dihitung).`)),
+        h('p', {}, `Hari kerja = Senin–Jumat dalam periode magang sampai hari ini. Hadir bisa termasuk kerja di akhir pekan. ${fiturBaru(me) ? 'Hari libur di tab Info tidak dihitung. ' : ''}Tanpa Ket. = hari kerja tanpa catatan presensi (hari ini belum dihitung). Lupa absen pulang = hari yang sudah lewat tanpa jam pulang, atau ditandai admin saat koreksi; hari itu tetap dihitung hadir.`)),
       data.length ? h('div', { class: 'no-print' }, searchList(data, ['nama', 'instansi'], (r) => kartuRekap(r, bulan)))
         : emptyState(AI.kalender, 'Belum ada data rekap', 'Tidak ada peserta pada bulan ini.'),
       h('div', { class: 'print-only' }, table(REKAP_COLS, data))); // hasil cetak tetap berupa tabel supaya hemat kertas

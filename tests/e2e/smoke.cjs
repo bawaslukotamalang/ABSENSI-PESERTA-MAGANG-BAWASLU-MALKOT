@@ -26,7 +26,7 @@ let role = 'peserta';
 let absensi = null;
 let commitThenReject = true; // sekali: check-in tersimpan tapi responsnya ditolak (meniru retry setelah request yang sebenarnya sukses)
 let htmlForMe = false; // sekali-sekali: 'me' dijawab HTML (mis. halaman login Apps Script) untuk menguji deployment salah setting
-let versi = 4; // undefined = Apps Script lama (fitur baru harus tersembunyi)
+let versi = 5; // undefined = Apps Script lama (fitur baru harus tersembunyi)
 const info = { libur: [], pengumuman: [] };
 let koreksi = null;
 let delayCheckinMs = 0; // tahan respons check-in supaya double submit bisa diuji
@@ -56,11 +56,11 @@ function handle(action, data) {
       return row;
     }
     case 'logbook.list': return logbook.filter((r) => r.tanggal.startsWith(data.bulan));
-    case 'admin.harian': return [{ email: 'ani@gmail.com', nama: 'Ani', instansi: 'UB', absensi: { status: 'Masuk', mode: 'WFO', jam_masuk: '07:15:00', jarak_masuk: '11', akurasi_masuk: '12', flags: 'AKURASI_RENDAH', catatan: 'Dari lapangan', lat_masuk: '-7.9667', lng_masuk: '112.6326', link_selfie_masuk: DRIVE } }, { email: 'b@gmail.com', nama: 'Budi', instansi: 'UM', absensi: null }];
+    case 'admin.harian': return [{ email: 'ani@gmail.com', nama: 'Ani', instansi: 'UB', absensi: { status: 'Masuk', mode: 'WFO', jam_masuk: '07:15:00', jarak_masuk: '11', akurasi_masuk: '12', flags: 'AKURASI_RENDAH', catatan: 'Dari lapangan', jam_pulang: '', lat_masuk: '-7.9667', lng_masuk: '112.6326', link_selfie_masuk: DRIVE } }, { email: 'b@gmail.com', nama: 'Budi', instansi: 'UM', absensi: null }];
     case 'admin.rekap':
       if (data.bulan === '2026-09') throw new UserErr('Rekap bulan ini gagal dimuat.');
-      return [{ email: 'ani@gmail.com', nama: 'Ani', instansi: 'UB', hariKerja: 5, hadir: 4, wfo: 3, wfh: 1, izin: 0, sakit: 1, telat: 1, tanpaKeterangan: 0 }];
-    case 'admin.rekap.peserta': return { rekap: handle('admin.rekap', data)[0], rincian: [{ tanggal: '2026-10-07', status: 'Masuk', mode: 'WFO', jam_masuk: '07:15:00', jam_pulang: '', telat: '', flags: 'KOREKSI_ADMIN', catatan: '', kegiatan: 'Rincian kegiatan Ani' }] };
+      return [{ email: 'ani@gmail.com', nama: 'Ani', instansi: 'UB', hariKerja: 5, hadir: 4, wfo: 3, wfh: 1, izin: 0, sakit: 1, telat: 1, lupaMasuk: 0, lupaPulang: 2, tanpaKeterangan: 0 }];
+    case 'admin.rekap.peserta': return { rekap: handle('admin.rekap', data)[0], rincian: [{ tanggal: '2026-10-07', status: 'Masuk', mode: 'WFO', jam_masuk: '07:15:00', jam_pulang: '', telat: '', flags: 'KOREKSI_ADMIN,LUPA_CHECKOUT', catatan: '', kegiatan: 'Rincian kegiatan Ani' }] };
     case 'admin.peserta.list': return [{ email: 'ani@gmail.com', nama: 'Ani', instansi: 'UB', aktif: 'Y', tanggal_mulai: '2026-09-01', tanggal_selesai: '2026-12-31' }];
     case 'admin.peserta.save': return data;
     case 'admin.logbook': return [{ tanggal: '2026-10-07', nama: 'Ani', email: 'ani@gmail.com', kegiatan: '=cmd', link_lampiran: '' }];
@@ -263,21 +263,21 @@ function handle(action, data) {
   await page.getByRole('button', { name: 'Koreksi presensi Budi' }).click();
   const dlg = page.locator('dialog.modal');
   await dlg.getByRole('button', { name: 'Simpan koreksi' }).click(); await dlg.getByText('Jam masuk wajib diisi.').waitFor();
-  await dlg.getByLabel('Jam masuk').fill('07:20'); await dlg.getByLabel('Jam pulang').fill('16:00'); await dlg.getByLabel('Alasan koreksi').fill('HP rusak');
+  await dlg.getByLabel('Jam masuk').fill('07:20'); await dlg.getByLabel('Jam pulang').fill('16:00'); assert(await dlg.getByLabel('Lupa absen masuk').isChecked(), 'belum absen: Lupa absen masuk tidak tercentang otomatis'); await dlg.getByLabel('Telat absen').check(); await dlg.getByLabel('Alasan tambahan (opsional)').fill('HP rusak');
   assert((await scrollWidth()) <= 390, 'scroll horizontal di dialog koreksi');
   await dlg.getByRole('button', { name: 'Simpan koreksi' }).click(); await dlg.waitFor({ state: 'detached' });
-  assert(koreksi.email === 'b@gmail.com' && koreksi.tanggal === '2026-10-07' && koreksi.jam_pulang === '16:00' && koreksi.alasan === 'HP rusak', 'payload koreksi salah'); step('admin: koreksi presensi');
+  assert(koreksi.email === 'b@gmail.com' && koreksi.tanggal === '2026-10-07' && koreksi.jam_pulang === '16:00' && koreksi.alasan === 'HP rusak' && koreksi.jenis.join() === 'LUPA_CHECKIN,TELAT_ABSEN', 'payload koreksi salah'); step('admin: koreksi presensi');
   await page.click('nav >> text=Rekap'); await page.getByRole('heading', { name: 'Ani', exact: true }).waitFor();
-  await page.click('text=Cara membaca rekap'); await page.getByText(/akhir pekan/).waitFor(); await page.getByText(/hari ini belum dihitung/).waitFor(); step('rekap + catatan akhir pekan/hari ini');
+  await page.click('text=Cara membaca rekap'); await page.getByText(/akhir pekan/).waitFor(); await page.getByText(/hari ini belum dihitung/).waitFor(); await page.getByText('2x lupa absen pulang').waitFor(); step('rekap + catatan akhir pekan/hari ini');
   const dl2 = page.waitForEvent('download'); await page.click('text=Export CSV'); const d2 = await dl2;
   const head2 = fs.readFileSync(await d2.path(), 'utf8').replace(/^﻿/, '').split('\r\n')[0];
   assert(head2.startsWith('Nama;Email;'), 'csv rekap tanpa kolom Email: ' + head2); step('export csv rekap + Email');
   const dl3 = page.waitForEvent('download'); await page.getByRole('button', { name: 'Download CSV Ani' }).click(); const d3 = await dl3;
   const csv3 = fs.readFileSync(await d3.path(), 'utf8');
-  assert(d3.suggestedFilename() === 'rekap-2026-10-ani.csv' && csv3.includes('Hadir;4') && csv3.includes('Rincian kegiatan Ani') && csv3.includes('Dikoreksi admin'), 'csv per peserta salah: ' + csv3);
+  assert(d3.suggestedFilename() === 'rekap-2026-10-ani.csv' && csv3.includes('Hadir;4') && csv3.includes('Rincian kegiatan Ani') && csv3.includes('Lupa absen pulang, Dikoreksi admin'), 'csv per peserta salah: ' + csv3);
   await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed += 1; }; });
   await page.getByRole('button', { name: 'Download PDF Ani' }).click(); await page.waitForFunction(() => window.__printed === 1);
-  assert((await page.locator('.report').textContent()).includes('4 hadir dari 5 hari kerja'), 'pdf per peserta tanpa ringkasan');
+  assert((await page.locator('.report').textContent()).includes('2 lupa absen pulang'), 'pdf per peserta tanpa ringkasan');
   await page.click('text=Cetak / PDF'); assert((await page.locator('.report').count()) === 0, 'cetak semua masih membawa laporan satu peserta'); step('rekap per peserta: CSV + PDF');
   // Export tidak boleh memakai data bulan lain saat muat gagal
   await page.fill('input[type=month]', '2026-09');
@@ -335,7 +335,7 @@ function handle(action, data) {
   assert((await page.getByRole('button', { name: /Koreksi/ }).count()) === 0, 'tombol Koreksi tampil di backend lama'); 
   await toTab('Rekap'); const dl4 = page.waitForEvent('download'); await page.getByRole('button', { name: 'Download CSV Ani' }).click();
   assert(fs.readFileSync(await (await dl4).path(), 'utf8').includes('Hadir;4') && (await page.getByRole('button', { name: 'Download PDF Ani' }).count()) === 0, 'rekap per peserta di backend lama salah'); step('backend lama: fitur baru tersembunyi, sisanya jalan');
-  versi = 4;
+  versi = 5;
 
   // (c) Tidak ada form kotor, di tab Rekap: hilang ≥5 menit → dimuat ulang tapi tetap di tab Rekap (filter tidak dipertahankan)
   await page.click('nav >> text=Rekap'); await page.getByRole('heading', { name: 'Ani', exact: true }).waitFor();
