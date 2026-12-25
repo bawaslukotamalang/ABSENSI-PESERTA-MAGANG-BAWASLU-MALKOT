@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { h, toast, setBusy, loadInto, addDays, formatTanggal } from './ui.js';
+import { AI, pageHead, iconBtn, iconBox, pill } from './admin-ui.js';
 import { withBusy, setDirty } from './busy.js';
 
 /** Tab Info: pengumuman untuk peserta dan daftar hari libur. */
@@ -11,8 +12,8 @@ export function renderInfo(el, me) {
   const bisaEmail = Number(me.versi) >= 4; // butuh backend versi 4
   const tglLibur = h('input', { type: 'date' });
   const ketLibur = h('input', { type: 'text', maxlength: 100, placeholder: 'Contoh: Cuti bersama' });
-  const kirimBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Kirim pengumuman');
-  const liburBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Tambah hari libur');
+  const kirimBtn = iconBtn(AI.kirim, 'Kirim pengumuman', { class: 'primary', type: 'submit' });
+  const liburBtn = iconBtn(AI.tambah, 'Tambah hari libur', { class: 'primary', type: 'submit' });
   const listPengumuman = h('div', { class: 'info-list' });
   const listLibur = h('div', { class: 'info-list' });
 
@@ -39,16 +40,16 @@ export function renderInfo(el, me) {
     return ok;
   }
 
-  const hapusBtn = (label, tanya, action, data, pesan) => h('button', { class: 'btn ghost small', type: 'button', 'aria-label': `Hapus ${label}`, onclick: (ev) => {
+  const hapusBtn = (label, tanya, action, data, pesan) => iconBtn(AI.hapus, 'Hapus', { class: 'small danger', 'aria-label': `Hapus ${label}`, onclick: (ev) => {
     if (window.confirm(tanya)) kirim(ev.currentTarget, action, data, pesan);
-  } }, 'Hapus');
+  } });
 
   const barisPengumuman = (p) => {
     const tayang = p.sampai >= me.today;
-    return h('div', { class: 'info-item' },
+    return h('div', { class: 'info-item news' },
       h('div', { class: 'head' }, h('strong', {}, p.judul), hapusBtn(p.judul, `Hapus pengumuman "${p.judul}"?`, 'admin.pengumuman.delete', { id: p.id }, 'Pengumuman dihapus.')),
       h('p', { class: 'multiline' }, p.isi),
-      h('span', { class: `badge ${tayang ? 'Aktif' : ''}` }, tayang ? `Tayang sampai ${formatTanggal(p.sampai)}` : 'Sudah berakhir'));
+      pill(tayang ? `Tayang sampai ${formatTanggal(p.sampai)}` : 'Sudah berakhir', tayang ? 'red' : ''));
   };
   const barisLibur = (l) => h('div', { class: 'item' },
     h('div', {}, h('strong', {}, l.keterangan), h('div', { class: 'muted small' }, formatTanggal(l.tanggal))),
@@ -77,7 +78,7 @@ export function renderInfo(el, me) {
       updateDirty();
     }
   } },
-  h('h3', {}, 'Pengumuman'), h('p', { class: 'muted small' }, 'Tampil di bagian atas dasbor semua peserta sampai tanggal yang dipilih.'),
+  h('div', { class: 'card-title top' }, iconBox('M4 10v4h3l8 5V5L7 10zM18.5 9a4 4 0 010 6', 'red'), h('div', {}, h('h3', {}, 'Pengumuman'), h('p', { class: 'muted small' }, 'Tampil di bagian atas dasbor semua peserta sampai tanggal yang dipilih.'))),
   h('label', {}, 'Judul', judul), h('label', {}, 'Isi pengumuman', isi), h('label', {}, 'Tayang sampai', sampai),
   bisaEmail ? h('label', { class: 'check' }, lewatEmail, 'Kirim juga ke email peserta aktif') : null, kirimBtn, listPengumuman);
 
@@ -90,10 +91,10 @@ export function renderInfo(el, me) {
       updateDirty();
     }
   } },
-  h('h3', {}, 'Hari libur'), h('p', { class: 'muted small' }, 'Tidak dihitung sebagai hari kerja di rekap dan dasbor peserta. Sabtu dan Minggu sudah otomatis.'),
+  h('div', { class: 'card-title top' }, iconBox(AI.libur, 'amber'), h('div', {}, h('h3', {}, 'Hari libur'), h('p', { class: 'muted small' }, 'Tidak dihitung sebagai hari kerja di rekap dan dasbor peserta. Sabtu dan Minggu sudah otomatis.'))),
   h('label', {}, 'Tanggal libur', tglLibur), h('label', {}, 'Keterangan', ketLibur), liburBtn, listLibur);
 
-  el.append(h('div', { class: 'grid2 top' }, formPengumuman, formLibur));
+  el.append(pageHead('Info & Pengaturan', 'Kelola pengumuman peserta dan hari libur.'), formPengumuman, formLibur);
   loadInto(listLibur, () => api('admin.info'), (data) => { show(data); return h('div', {}, ...listLibur.childNodes); });
   return () => setDirty('info', false);
 }

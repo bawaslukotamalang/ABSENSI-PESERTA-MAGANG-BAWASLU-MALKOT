@@ -1,7 +1,8 @@
 import { api } from './api.js';
-import { h, toast, setBusy, link, thumb, monthOf, formatTanggal, table, badge, tabs, loadInto, stats, formatBulan, formatJam, formatFlags, empty, searchTable } from './ui.js';
+import { h, icon, toast, setBusy, link, thumb, monthOf, formatTanggal, table, badge, tabs, loadInto, modal, formatBulan, formatJam, formatFlags } from './ui.js';
+import { AI, pageHead, person, kpi, tiles, pill, iconBtn, emptyState, searchList } from './admin-ui.js';
 import { toCsv, downloadCsv } from './csv.js';
-import { renderDasborAdmin } from './dashboard.js';
+import { renderDasborAdmin } from './admin-dasbor.js';
 import { withBusy, setDirty } from './busy.js';
 import { bukaKoreksi } from './koreksi.js';
 import { cetakRekapPeserta, buangLaporan } from './laporan.js';
@@ -22,7 +23,7 @@ export function mountAdmin(main, me, initialTab) {
 }
 
 function toolbar(...children) {
-  return h('div', { class: 'toolbar no-print' }, ...children);
+  return h('div', { class: 'card toolbar no-print' }, ...children);
 }
 
 /**
@@ -34,10 +35,10 @@ function toolbar(...children) {
 function exporter(columns, filename) {
   let rows = [];
   let key = null;
-  const button = h('button', { class: 'btn', type: 'button', disabled: true, onclick: () => {
+  const button = iconBtn(AI.unduh, 'Export CSV', { disabled: true, onclick: () => {
     if (!rows.length) return toast('Tidak ada data untuk diekspor.', 'error');
     downloadCsv(filename(key), toCsv(rows, columns));
-  } }, 'Export CSV');
+  } });
   return {
     button,
     reset() { rows = []; key = null; button.disabled = true; },
@@ -77,29 +78,28 @@ function renderHarian(el, me) {
     exp.set(rows.map((r) => ({ nama: r.nama, instansi: r.instansi, email: r.email, ...(r.absensi || { status: 'Belum absen' }), tanggal: day })), day);
     const hadir = rows.filter((r) => r.absensi?.status === 'Masuk').length;
     return h('div', {},
-      h('p', { class: 'muted' }, `${formatTanggal(day)} · ${hadir} hadir dari ${rows.length} peserta`),
-      stats([
-        ['Hadir', hadir, 'ok'],
-        ['Izin', rows.filter((r) => r.absensi?.status === 'Izin').length, 'warn'],
-        ['Sakit', rows.filter((r) => r.absensi?.status === 'Sakit').length, 'bad'],
-        ['Belum absen', rows.filter((r) => !r.absensi).length],
+      h('p', { class: 'note' }, icon(AI.info), h('span', {}, `${formatTanggal(day)} · ${hadir} hadir dari ${rows.length} peserta`)),
+      kpi([
+        ['Hadir', hadir, 'green'],
+        ['Izin', rows.filter((r) => r.absensi?.status === 'Izin').length, 'amber'],
+        ['Sakit', rows.filter((r) => r.absensi?.status === 'Sakit').length, 'rose'],
+        ['Belum absen', rows.filter((r) => !r.absensi).length, 'stone'],
       ]),
-      searchTable([
-        { label: 'Nama', cls: 'c-title', render: (r) => h('div', {}, r.nama, h('div', { class: 'muted small' }, r.instansi)) },
-        { label: 'Status', cls: 'c-side', render: (r) => h('div', {}, badge(r.absensi?.status), r.absensi?.catatan ? h('div', { class: 'muted small' }, r.absensi.catatan) : null) },
-        { label: 'Mode', render: (r) => r.absensi?.mode || '' },
-        { label: 'Masuk', render: (r) => formatJam(r.absensi?.jam_masuk) },
-        { label: 'Pulang', render: (r) => formatJam(r.absensi?.jam_pulang) },
-        { label: 'Jarak', render: (r) => (r.absensi?.jarak_masuk ? `${r.absensi.jarak_masuk} m` : '') },
-        { label: 'Tanda', cls: 'c-sub', render: (r) => (r.absensi?.flags ? h('span', { class: 'warn small' }, formatFlags(r.absensi.flags)) : '') },
-        { label: 'Bukti', cls: 'c-sub', render: (r) => h('div', { class: 'row' },
-          thumb(r.absensi?.link_selfie_masuk, 'Masuk'), thumb(r.absensi?.link_selfie_pulang, 'Pulang'),
-          link(r.absensi?.link_surat, 'Surat'), link(mapsUrl(r.absensi?.lat_masuk, r.absensi?.lng_masuk), 'Lokasi')) },
-        ...(fiturBaru(me) ? [{ label: '', cls: 'c-actions', render: (r) => h('button', { class: 'btn small', type: 'button', 'aria-label': `Koreksi presensi ${r.nama}`, onclick: () => { dialog = bukaKoreksi(r, day, load); } }, 'Koreksi') }] : []),
-      ], rows, ['nama', 'instansi']));
+      rows.length ? searchList(rows, ['nama', 'instansi'], (r) => kartuHarian(r, day))
+        : emptyState(AI.libur, 'Belum ada data presensi harian', 'Tidak ada peserta aktif pada tanggal ini. Coba pilih tanggal lain.'));
+  };
+  const kartuHarian = (r, day) => {
+    const a = r.absensi;
+    const bukti = [thumb(a?.link_selfie_masuk, 'Masuk'), thumb(a?.link_selfie_pulang, 'Pulang'), link(a?.link_surat, 'Surat'), link(mapsUrl(a?.lat_masuk, a?.lng_masuk), 'Lokasi')].filter(Boolean);
+    return h('article', { class: 'card' }, person(r.nama, r.instansi, badge(a?.status)),
+      a?.status === 'Masuk' ? tiles([['Mode', a.mode], ['Masuk', formatJam(a.jam_masuk) || '-'], ['Pulang', formatJam(a.jam_pulang) || '-'], ['Jarak', a.jarak_masuk ? `${a.jarak_masuk} m` : '-']]) : null,
+      a?.flags ? h('p', { class: 'flag' }, icon(AI.awas), formatFlags(a.flags)) : null,
+      a?.catatan ? h('p', { class: 'muted small multiline' }, a.catatan) : null,
+      bukti.length || fiturBaru(me) ? h('div', { class: 'card-foot' }, bukti,
+        fiturBaru(me) ? iconBtn(AI.edit, 'Koreksi', { class: 'small', 'aria-label': `Koreksi presensi ${r.nama}`, onclick: () => { dialog = bukaKoreksi(r, day, load); } }) : null) : null);
   };
   tanggal.addEventListener('change', load);
-  el.append(toolbar(h('label', {}, 'Tanggal', tanggal), exp.button), out);
+  el.append(pageHead('Presensi Harian', 'Pantau kehadiran peserta magang berdasarkan tanggal.'), toolbar(h('label', {}, 'Tanggal', tanggal), exp.button), out);
   load();
   return () => dialog?.close();
 }
@@ -145,10 +145,15 @@ function renderRekap(el, me) {
       setBusy(btn, false);
     }
   };
-  const tombolUnduh = (r, bulan, format) => h('button', { class: 'btn small', type: 'button', 'aria-label': `Download ${format.toUpperCase()} ${r.nama}`, onclick: (ev) => unduh(ev.currentTarget, r, bulan, format) }, format.toUpperCase());
+  const tombolUnduh = (r, bulan, format) => iconBtn(format === 'pdf' ? AI.cetak : AI.unduh, format.toUpperCase(), { class: 'small', 'aria-label': `Download ${format.toUpperCase()} ${r.nama}`, onclick: (ev) => unduh(ev.currentTarget, r, bulan, format) });
   const month = h('input', { type: 'month', value: monthOf(me.today), max: monthOf(me.today) });
   const out = h('div');
   const exp = exporter(REKAP_CSV, (bulan) => `rekap-${bulan}.csv`);
+  const kartuRekap = (r, bulan) => h('article', { class: 'card' },
+    person(r.nama, r.instansi, pill(`${r.hadir} hadir`, r.hadir > 0 ? 'green' : '')),
+    tiles([['Hari Kerja', r.hariKerja], ['Hadir', r.hadir, 'green'], ['WFO', r.wfo], ['WFH', r.wfh],
+      ['Izin', r.izin, 'amber'], ['Sakit', r.sakit, 'rose'], ['Telat', r.telat, r.telat > 0 ? 'amber strong' : ''], ['Tanpa Ket.', r.tanpaKeterangan]]),
+    h('div', { class: 'card-foot' }, h('span', { class: 'muted small' }, 'Unduh rekap'), tombolUnduh(r, bulan, 'csv'), lengkap ? tombolUnduh(r, bulan, 'pdf') : null));
   const load = () => {
     if (!month.value) month.value = monthOf(me.today);
     const bulan = month.value;
@@ -158,13 +163,16 @@ function renderRekap(el, me) {
   const renderRows = (data, bulan) => {
     exp.set(data, bulan);
     return h('div', {},
-      h('h3', {}, `Rekap Presensi Magang Bawaslu Malang, ${formatBulan(bulan)}`),
-      h('p', { class: 'muted small' }, `Hari kerja = Senin–Jumat dalam periode magang sampai hari ini. Hadir bisa termasuk kerja di akhir pekan. ${fiturBaru(me) ? 'Hari libur di tab Info tidak dihitung. ' : ''}Tanpa Ket. = hari kerja tanpa catatan presensi (hari ini belum dihitung).`),
-      searchTable([...REKAP_COLS, { label: 'Download', cls: 'c-actions', render: (r) => h('div', { class: 'row' }, tombolUnduh(r, bulan, 'csv'), lengkap ? tombolUnduh(r, bulan, 'pdf') : null) }], data, ['nama', 'instansi']));
+      h('h2', { class: 'rekap-title' }, `Rekap Presensi Magang Bawaslu Malang, ${formatBulan(bulan)}`),
+      h('details', { class: 'help no-print' }, h('summary', {}, icon(AI.tanya), h('span', {}, 'Cara membaca rekap'), icon(AI.panah)),
+        h('p', {}, `Hari kerja = Senin–Jumat dalam periode magang sampai hari ini. Hadir bisa termasuk kerja di akhir pekan. ${fiturBaru(me) ? 'Hari libur di tab Info tidak dihitung. ' : ''}Tanpa Ket. = hari kerja tanpa catatan presensi (hari ini belum dihitung).`)),
+      data.length ? h('div', { class: 'no-print' }, searchList(data, ['nama', 'instansi'], (r) => kartuRekap(r, bulan)))
+        : emptyState(AI.kalender, 'Belum ada data rekap', 'Tidak ada peserta pada bulan ini.'),
+      h('div', { class: 'print-only' }, table(REKAP_COLS, data))); // hasil cetak tetap berupa tabel supaya hemat kertas
   };
   month.addEventListener('change', load);
   el.append(toolbar(h('label', {}, 'Bulan', month), exp.button,
-    h('button', { class: 'btn', type: 'button', onclick: () => { buangLaporan(); window.print(); } }, 'Cetak / PDF')), out);
+    iconBtn(AI.cetak, 'Cetak / PDF', { class: 'primary', onclick: () => { buangLaporan(); window.print(); } })), out);
   load();
   return () => { disposed = true; buangLaporan(); };
 }
@@ -172,57 +180,39 @@ function renderRekap(el, me) {
 /* ---------------- Peserta ---------------- */
 
 function renderPeserta(el) {
-  const f = {
-    email: h('input', { type: 'email', placeholder: 'nama@gmail.com' }),
-    nama: h('input', { type: 'text', maxlength: 100 }),
-    instansi: h('input', { type: 'text', maxlength: 150, placeholder: 'Kampus / sekolah' }),
-    aktif: h('select', {}, h('option', { value: 'Y' }, 'Aktif'), h('option', { value: 'N' }, 'Nonaktif')),
-    tanggal_mulai: h('input', { type: 'date' }),
-    tanggal_selesai: h('input', { type: 'date' }),
-  };
-  const saveBtn = h('button', { class: 'btn primary', type: 'button', disabled: true }, 'Simpan Peserta');
-  let listLoaded = false; // simpan baru boleh setelah daftar termuat (cek email ganda butuh daftar)
-  let base = {}; // isian form saat terakhir diisi (fill) untuk mendeteksi form kotor
-  const editHint = h('p', { class: 'warn small hidden', 'aria-live': 'polite' });
   let known = []; // peserta yang sudah dimuat, untuk mencegah email ganda saat menambah
-  const resetBtn = h('button', { class: 'btn ghost', type: 'button', onclick: () => fill({}) }, 'Kosongkan');
+  let dialog = null;
+  const jumlah = h('p', { class: 'muted small' }, 'Memuat...');
+  // Baru aktif setelah daftar termuat: cek email ganda butuh daftar.
+  const addBtn = iconBtn(AI.tambah, 'Tambah Peserta', { class: 'primary', disabled: true, onclick: () => { dialog = formPeserta({}, known, load); } });
   const out = h('div');
 
-  function fill(p) {
-    Object.entries(f).forEach(([k, input]) => { input.value = p[k] || (k === 'aktif' ? 'Y' : ''); });
-    f.email.readOnly = Boolean(p.email);
-    editHint.textContent = p.email ? `Mode edit: ${p.email}` : '';
-    editHint.classList.toggle('hidden', !p.email);
-    base = Object.fromEntries(Object.entries(f).map(([k, input]) => [k, input.value]));
-    updateDirty();
-  }
-
-  function updateDirty() {
-    setDirty('peserta', Object.entries(f).some(([k, input]) => input.value !== base[k]));
-  }
-
   const load = () => {
-    listLoaded = false;
-    saveBtn.disabled = true;
-    return loadInto(out, () => api('admin.peserta.list'), renderList);
-  };
-  const renderList = (rows) => {
-    known = rows;
-    listLoaded = true;
-    saveBtn.disabled = false;
-    return rows.length
-    ? searchTable([
-      { label: 'Nama', key: 'nama', cls: 'c-title' }, { label: 'Email', key: 'email', cls: 'c-sub muted' }, { label: 'Instansi', key: 'instansi', cls: 'c-sub muted' },
-      { label: 'Periode', cls: 'c-sub muted', render: (p) => [p.tanggal_mulai, p.tanggal_selesai].map((t) => (t ? formatTanggal(t).split(', ').pop() : '...')).join(' – ') },
-      { label: 'Status', cls: 'c-side', render: (p) => badge(p.aktif === 'Y' ? 'Aktif' : 'Nonaktif') },
-      { label: '', cls: 'c-actions', render: (p) => h('div', { class: 'row' },
-        h('button', { class: 'btn small', type: 'button', onclick: () => { fill(p); window.scrollTo({ top: 0, behavior: 'smooth' }); } }, 'Edit'),
-        h('button', { class: 'btn small', type: 'button', onclick: (ev) => toggleAktif(p, ev.currentTarget) }, p.aktif === 'Y' ? 'Nonaktifkan' : 'Aktifkan')) },
-    ], rows, ['nama', 'instansi', 'email'], 'Cari nama, instansi, atau email')
-    : empty('Belum ada peserta.');
+    addBtn.disabled = true;
+    return loadInto(out, () => api('admin.peserta.list'), (rows) => {
+      known = rows;
+      addBtn.disabled = false;
+      jumlah.textContent = `${rows.length} peserta terdaftar`;
+      return rows.length
+        ? searchList(rows, ['nama', 'instansi', 'email'], kartuPeserta, { label: 'Cari nama, instansi, atau email', minRows: 2 })
+        : emptyState(AI.userCek, 'Belum ada peserta', 'Tekan Tambah Peserta untuk mendaftarkan yang pertama.');
+    });
   };
 
-  // Nonaktif/aktif cepat dari tabel; semua kolom lain dikirim apa adanya (admin.peserta.save mengganti seluruh baris).
+  const tgl = (t) => (t ? formatTanggal(t).split(', ').pop() : '...');
+  const kartuPeserta = (p) => {
+    const aktif = p.aktif === 'Y';
+    return h('article', { class: 'card' },
+      person(p.nama, p.email, badge(aktif ? 'Aktif' : 'Nonaktif')),
+      h('div', { class: 'meta' },
+        p.instansi ? h('span', {}, icon(AI.toga), p.instansi) : null,
+        h('span', {}, icon(AI.kalender), `${tgl(p.tanggal_mulai)} – ${tgl(p.tanggal_selesai)}`)),
+      h('div', { class: 'card-foot start' },
+        iconBtn(AI.edit, 'Edit', { class: 'small', 'aria-label': `Edit ${p.nama}`, onclick: () => { dialog = formPeserta(p, known, load); } }),
+        iconBtn(aktif ? AI.userX : AI.userCek, aktif ? 'Nonaktifkan' : 'Aktifkan', { class: `small ${aktif ? 'danger' : 'ok'}`, 'aria-label': `${aktif ? 'Nonaktifkan' : 'Aktifkan'} ${p.nama}`, onclick: (ev) => toggleAktif(p, ev.currentTarget) })));
+  };
+
+  // Nonaktif/aktif cepat dari kartu; semua kolom lain dikirim apa adanya (admin.peserta.save mengganti seluruh baris).
   async function toggleAktif(p, btn) {
     const aktif = p.aktif === 'Y' ? 'N' : 'Y';
     if (aktif === 'N' && !window.confirm(`Nonaktifkan ${p.nama}? Peserta tidak bisa absen sampai diaktifkan lagi.`)) return;
@@ -239,38 +229,70 @@ function renderPeserta(el) {
     });
   }
 
-  saveBtn.addEventListener('click', async () => {
+  const head = pageHead('Peserta', null, addBtn);
+  head.firstChild.append(jumlah);
+  el.append(head, out);
+  load();
+  return () => dialog?.close();
+}
+
+/** Dialog tambah (p = {}) atau edit peserta. onSaved dipanggil setelah tersimpan. */
+function formPeserta(p, known, onSaved) {
+  const edit = Boolean(p.email);
+  let saving = false;
+  const f = {
+    email: h('input', { type: 'email', placeholder: 'nama@gmail.com', readonly: edit }),
+    nama: h('input', { type: 'text', maxlength: 100, placeholder: 'Nama lengkap peserta' }),
+    instansi: h('input', { type: 'text', maxlength: 150, placeholder: 'Kampus / sekolah' }),
+    aktif: h('select', {}, h('option', { value: 'Y' }, 'Aktif'), h('option', { value: 'N' }, 'Nonaktif')),
+    tanggal_mulai: h('input', { type: 'date' }),
+    tanggal_selesai: h('input', { type: 'date' }),
+  };
+  const nilai = () => Object.fromEntries(Object.entries(f).map(([k, input]) => [k, input.value]));
+  const isi = () => Object.entries(f).forEach(([k, input]) => { input.value = p[k] || (k === 'aktif' ? 'Y' : ''); });
+  isi();
+  const base = JSON.stringify(nilai());
+  const updateDirty = () => setDirty('peserta', JSON.stringify(nilai()) !== base);
+  const error = h('p', { class: 'error small', role: 'alert' });
+  const saveBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Simpan Peserta');
+  const resetBtn = h('button', { class: 'btn', type: 'button', onclick: () => { if (edit) return dlg.close(); isi(); error.textContent = ''; updateDirty(); } }, edit ? 'Batal' : 'Kosongkan');
+
+  const form = h('form', { novalidate: true, onsubmit: async (ev) => {
+    ev.preventDefault();
+    if (saving) return;
+    error.textContent = '';
     const email = f.email.value.trim().toLowerCase();
-    if (!f.email.readOnly && known.some((p) => String(p.email).trim().toLowerCase() === email)) {
-      return toast('Email sudah terdaftar. Klik Edit di tabel untuk mengubah.', 'error');
+    if (!edit && known.some((k) => String(k.email).trim().toLowerCase() === email)) {
+      error.textContent = 'Email sudah terdaftar. Tekan Edit di kartu peserta untuk mengubah.';
+      return;
     }
+    saving = true;
     setBusy(saveBtn, true, 'Menyimpan...');
+    resetBtn.disabled = true;
     await withBusy(async () => {
       try {
-        const data = Object.fromEntries(Object.entries(f).map(([k, input]) => [k, input.value]));
-        await api('admin.peserta.save', data);
+        await api('admin.peserta.save', nilai());
+        saving = false;
         toast('Peserta tersimpan.', 'success');
-        fill({});
-        load();
+        dlg.close();
+        onSaved();
       } catch (e) {
-        toast(e.message, 'error');
-      } finally {
+        error.textContent = e.message;
+        saving = false;
         setBusy(saveBtn, false);
-        saveBtn.disabled = !listLoaded;
+        resetBtn.disabled = false;
       }
     });
-  });
+  } },
+  h('label', {}, 'Email Google', f.email), h('label', {}, 'Nama lengkap', f.nama), h('label', {}, 'Instansi', f.instansi), h('label', {}, 'Status', f.aktif),
+  h('div', { class: 'times' }, h('label', {}, 'Tanggal mulai', f.tanggal_mulai), h('label', {}, 'Tanggal selesai', f.tanggal_selesai)),
+  h('p', { class: 'note' }, icon(AI.info), h('span', {}, 'Ganti email peserta: nonaktifkan baris lama (dan isi tanggal selesai), lalu tambah peserta baru.')),
+  error, h('div', { class: 'row actions' }, resetBtn, saveBtn));
   Object.values(f).forEach((input) => { input.addEventListener('input', updateDirty); input.addEventListener('change', updateDirty); });
-
-  el.append(h('div', { class: 'card' },
-    h('h3', {}, 'Tambah / Edit Peserta'), editHint,
-    h('div', { class: 'form-grid' }, h('label', {}, 'Email Google', f.email), h('label', {}, 'Nama', f.nama), h('label', {}, 'Instansi', f.instansi),
-    h('label', {}, 'Status', f.aktif), h('label', {}, 'Tanggal mulai', f.tanggal_mulai), h('label', {}, 'Tanggal selesai', f.tanggal_selesai)),
-    h('div', { class: 'row', style: 'margin-bottom:12px' }, saveBtn, resetBtn),
-    h('p', { class: 'muted small' }, 'Ganti email peserta: nonaktifkan baris lama (dan isi tanggal selesai), lalu tambah peserta baru.')), out);
-  fill({});
-  load();
-  return () => setDirty('peserta', false);
+  const dlg = modal(edit ? 'Edit Peserta' : 'Tambah Peserta', form);
+  dlg.addEventListener('cancel', (ev) => { if (saving) ev.preventDefault(); });
+  dlg.addEventListener('close', () => setDirty('peserta', false));
+  return dlg;
 }
 
 /* ---------------- Logbook ---------------- */
@@ -299,15 +321,13 @@ function renderLogbook(el, me) {
   const renderRows = (data, key) => {
     exp.set(data, key);
     return data.length
-      ? table([
-        { label: 'Nama', key: 'nama', cls: 'c-title' }, { label: 'Tanggal', cls: 'c-sub muted', render: (r) => formatTanggal(r.tanggal) },
-        { label: 'Kegiatan', key: 'kegiatan', cls: 'c-sub' }, { label: 'Lampiran', cls: 'c-sub', render: (r) => link(r.link_lampiran, 'Lihat lampiran') },
-      ], data)
-      : empty('Belum ada logbook.');
+      ? h('div', { class: 'cards' }, data.map((r) => h('article', { class: 'card' },
+        person(r.nama, formatTanggal(r.tanggal)), h('p', { class: 'multiline' }, r.kegiatan), r.link_lampiran ? h('p', {}, link(r.link_lampiran, 'Lihat lampiran')) : null)))
+      : emptyState(AI.buku, 'Belum ada logbook', `Belum ada catatan kegiatan untuk ${formatBulan(key.bulan)}.`);
   };
   month.addEventListener('change', load);
   who.addEventListener('change', load);
-  el.append(toolbar(h('label', {}, 'Bulan', month), h('label', {}, 'Peserta', who),
+  el.append(pageHead('Logbook Magang', 'Tinjau laporan aktivitas harian peserta magang.'), toolbar(h('label', {}, 'Bulan', month), h('label', {}, 'Peserta', who),
     exp.button), out);
   load();
 }

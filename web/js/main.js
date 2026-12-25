@@ -10,6 +10,7 @@ import { h, clear, toast, icon } from "./ui.js";
 import { isBusy, isDirty, clearDirty, onIdle } from "./busy.js";
 import { mountPeserta } from "./app-peserta.js";
 import { mountAdmin } from "./app-admin.js";
+import { AI } from "./admin-ui.js";
 
 const root = document.getElementById("app");
 let disposeApp = null; // matikan kamera/cleanup tab aktif sebelum layar diganti
@@ -31,6 +32,7 @@ function teardown() {
   const fn = disposeApp;
   disposeApp = null;
   if (typeof fn === "function") fn();
+  document.body.classList.remove("admin");
   clearDirty(); // jaring pengaman: tidak ada penanda form kotor yang bocor ke mount berikutnya
 }
 
@@ -167,6 +169,7 @@ async function loadApp() {
     const me = await api("me");
     if (gen !== loadGen) return; // ada loadApp()/showLogin() yang lebih baru
     clear(root);
+    document.body.classList.toggle("admin", me.role === "admin"); // tema admin: css/admin.css
     root.append(
       h(
         "header",
@@ -197,6 +200,7 @@ async function loadApp() {
               showLogin();
             },
           },
+          me.role === "admin" ? icon(AI.keluar) : null,
           "Keluar",
         ),
       ),

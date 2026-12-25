@@ -267,8 +267,8 @@ function handle(action, data) {
   assert((await scrollWidth()) <= 390, 'scroll horizontal di dialog koreksi');
   await dlg.getByRole('button', { name: 'Simpan koreksi' }).click(); await dlg.waitFor({ state: 'detached' });
   assert(koreksi.email === 'b@gmail.com' && koreksi.tanggal === '2026-10-07' && koreksi.jam_pulang === '16:00' && koreksi.alasan === 'HP rusak', 'payload koreksi salah'); step('admin: koreksi presensi');
-  await page.click('nav >> text=Rekap'); await page.getByRole('cell', { name: 'Ani', exact: true }).waitFor();
-  await page.getByText(/akhir pekan/).waitFor(); await page.getByText(/hari ini belum dihitung/).waitFor(); step('rekap + catatan akhir pekan/hari ini');
+  await page.click('nav >> text=Rekap'); await page.getByRole('heading', { name: 'Ani', exact: true }).waitFor();
+  await page.click('text=Cara membaca rekap'); await page.getByText(/akhir pekan/).waitFor(); await page.getByText(/hari ini belum dihitung/).waitFor(); step('rekap + catatan akhir pekan/hari ini');
   const dl2 = page.waitForEvent('download'); await page.click('text=Export CSV'); const d2 = await dl2;
   const head2 = fs.readFileSync(await d2.path(), 'utf8').replace(/^﻿/, '').split('\r\n')[0];
   assert(head2.startsWith('Nama;Email;'), 'csv rekap tanpa kolom Email: ' + head2); step('export csv rekap + Email');
@@ -284,25 +284,26 @@ function handle(action, data) {
   await page.locator('p.error', { hasText: 'Rekap bulan ini gagal dimuat.' }).waitFor();
   assert(await page.getByRole('button', { name: 'Export CSV' }).isDisabled(), 'Export CSV aktif walau muat gagal (data basi)'); step('export dinonaktifkan saat muat gagal');
   await page.fill('input[type=month]', '2026-10');
-  await page.getByRole('cell', { name: 'Ani', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Ani', exact: true }).waitFor();
   assert(!(await page.getByRole('button', { name: 'Export CSV' }).isDisabled()), 'Export CSV tetap nonaktif setelah muat berhasil'); step('export aktif lagi setelah muat berhasil');
   // (b) Admin di tab Rekap dengan bulan non-default: hilang 10 detik tidak boleh mereset tab/filter
-  await page.fill('input[type=month]', '2026-08'); await page.getByRole('cell', { name: 'Ani', exact: true }).waitFor();
+  await page.fill('input[type=month]', '2026-08'); await page.getByRole('heading', { name: 'Ani', exact: true }).waitFor();
   me0 = count('me');
   await away(10 * 1000);
   assert((await page.inputValue('input[type=month]')) === '2026-08' && count('me') === me0, 'tab/bulan rekap direset setelah background singkat');
   assert(await page.locator('nav.tabs button.active', { hasText: 'Rekap' }).count() === 1, 'tab aktif berpindah'); step('foreground: background singkat tidak mereset tab Rekap + filter bulan');
-  await page.click('nav >> text=Peserta'); await page.getByText('Ganti email peserta: nonaktifkan baris lama (dan isi tanggal selesai), lalu tambah peserta baru.').waitFor(); step('peserta: petunjuk ganti email'); await page.getByRole('button', { name: 'Edit' }).click();
+  await page.click('nav >> text=Peserta'); await page.getByRole('button', { name: 'Edit' }).click(); await page.getByText('Ganti email peserta: nonaktifkan baris lama (dan isi tanggal selesai), lalu tambah peserta baru.').waitFor(); step('peserta: petunjuk ganti email');
   if ((await page.inputValue('input[type=email]')) !== 'ani@gmail.com') throw new Error('edit tidak isi form');
-  await page.getByText('Mode edit: ani@gmail.com').waitFor();
   await page.click('text=Simpan Peserta'); await page.getByText('Peserta tersimpan.').waitFor(); step('peserta edit+simpan');
-  await page.getByRole('button', { name: 'Kosongkan' }).click();
-  await page.fill('input[type=email]', 'ANI@gmail.com'); await page.fill('input[maxlength="100"]', 'Ani Dobel');
-  await page.click('text=Simpan Peserta'); await page.getByText('Email sudah terdaftar. Klik Edit di tabel untuk mengubah.').waitFor();
-  assert(count('admin.peserta.save') === 1, 'email duplikat tetap dikirim ke server'); step('peserta: email duplikat diblokir');
+  await page.locator('dialog.modal').waitFor({ state: 'detached' });
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Nonaktifkan' }).click(); await page.getByText('Ani dinonaktifkan.').waitFor();
   assert(count('admin.peserta.save') === 2, 'tombol nonaktifkan tidak memanggil save'); step('peserta: tombol nonaktifkan');
+  await page.getByRole('button', { name: 'Tambah Peserta' }).click();
+  await page.fill('input[type=email]', 'ANI@gmail.com'); await page.fill('input[maxlength="100"]', 'Ani Dobel');
+  assert(await page.locator('dialog.modal').evaluate((d) => d.scrollWidth <= d.clientWidth), 'form peserta melebar keluar dialog');
+  await page.click('text=Simpan Peserta'); await page.getByText('Email sudah terdaftar. Tekan Edit di kartu peserta untuk mengubah.').waitFor();
+  assert(count('admin.peserta.save') === 2, 'email duplikat tetap dikirim ke server'); step('peserta: email duplikat diblokir');
   await away(6 * MIN);
   assert((await page.inputValue('input[type=email]')) === 'ANI@gmail.com' && count('me') === me0, 'form peserta yang kotor hilang/dimuat ulang'); step('foreground: form peserta kotor tidak dimuat ulang');
   // Hanya ganti hari (hilang 6 detik melewati tengah malam): kotor → toast tanpa muat ulang
@@ -317,7 +318,7 @@ function handle(action, data) {
   // Hanya ganti hari, tanpa form kotor → langsung muat ulang
   await page.evaluate(() => window.__toMidnight());
   me0 = count('me'); await away(6000); await waitMe(me0, 'ganti hari tanpa form kotor tidak memuat ulang'); step('foreground: ganti hari (6 detik) + bersih → muat ulang');
-  await page.click('nav >> text=Logbook'); await page.getByRole('cell', { name: '=cmd' }).waitFor(); step('admin logbook (teks tidak dieksekusi)');
+  await page.click('nav >> text=Logbook'); await page.getByText('=cmd').waitFor(); step('admin logbook (teks tidak dieksekusi)');
   await toTab('Info'); await page.getByText('Belum ada pengumuman.').waitFor();
   await page.getByLabel('Judul').fill('Apel pagi'); await page.getByLabel('Isi pengumuman').fill('Kumpul di halaman');
   await page.click('text=Kirim pengumuman'); await page.locator('.info-item', { hasText: 'Apel pagi' }).waitFor(); await page.getByText('dikirim ke email 3 peserta').waitFor();
@@ -335,10 +336,10 @@ function handle(action, data) {
   versi = 4;
 
   // (c) Tidak ada form kotor, di tab Rekap: hilang ≥5 menit → dimuat ulang tapi tetap di tab Rekap (filter tidak dipertahankan)
-  await page.click('nav >> text=Rekap'); await page.getByRole('cell', { name: 'Ani', exact: true }).waitFor();
+  await page.click('nav >> text=Rekap'); await page.getByRole('heading', { name: 'Ani', exact: true }).waitFor();
   me0 = count('me');
   await away(6 * MIN); await waitMe(me0, 'app tidak dimuat ulang setelah 5 menit di background tanpa form kotor');
-  await page.getByRole('cell', { name: 'Ani', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Ani', exact: true }).waitFor();
   assert((await activeTab()) === 'Rekap', 'tab Rekap tidak dipertahankan: ' + await activeTab());
   assert((await page.inputValue('input[type=month]')) === '2026-10', 'filter bulan seharusnya kembali ke bawaan');
   step('foreground: bersih + ≥5 menit → muat ulang, tetap di tab Rekap');

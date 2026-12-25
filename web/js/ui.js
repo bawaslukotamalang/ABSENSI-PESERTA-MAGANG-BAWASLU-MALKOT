@@ -50,6 +50,8 @@ let toastTimers = [];
 export function toast(message, type = 'info') {
   const el = document.getElementById('toast');
   const isError = type === 'error';
+  // Dialog modal menutupi seluruh halaman (top layer): tampilkan toast di dalamnya supaya tetap terlihat.
+  (document.querySelector('dialog.modal[open]') || document.body).append(el);
   toastTimers.forEach(clearTimeout);
   el.setAttribute('role', isError ? 'alert' : 'status');
   el.setAttribute('aria-live', isError ? 'assertive' : 'polite');
@@ -63,12 +65,13 @@ export function toast(message, type = 'info') {
 }
 
 export function setBusy(btn, busy, busyLabel = 'Memproses...') {
+  const el = btn.querySelector?.('.btn-label') || btn; // tombol berikon: hanya teksnya yang diganti
   if (busy) {
-    if (btn.dataset.label === undefined) btn.dataset.label = btn.textContent; // jangan timpa label asli
-    btn.textContent = busyLabel;
+    if (btn.dataset.label === undefined) btn.dataset.label = el.textContent; // jangan timpa label asli
+    el.textContent = busyLabel;
     btn.disabled = true;
   } else {
-    if (btn.dataset.label !== undefined) btn.textContent = btn.dataset.label;
+    if (btn.dataset.label !== undefined) el.textContent = btn.dataset.label;
     delete btn.dataset.label;
     btn.disabled = false;
   }
@@ -160,25 +163,20 @@ export function formatFlags(flags) {
   }).join(', ');
 }
 
-/** Tabel dengan kotak cari di atasnya (hanya bila datanya cukup banyak). keys: kolom yang dicari. */
-export function searchTable(columns, rows, keys, label = 'Cari nama atau instansi') {
-  if (rows.length <= 5) return table(columns, rows);
-  const input = h('input', { type: 'search', placeholder: label, 'aria-label': label });
-  const out = h('div', {}, table(columns, rows));
-  const info = h('p', { class: 'muted small', 'aria-live': 'polite' });
-  input.addEventListener('input', () => {
-    const q = input.value.trim().toLowerCase();
-    const found = rows.filter((r) => keys.some((k) => String(r[k] ?? '').toLowerCase().includes(q)));
-    info.textContent = q ? `${found.length} dari ${rows.length} peserta` : '';
-    out.replaceChildren(found.length ? table(columns, found) : empty('Tidak ada yang cocok.'));
-  });
-  return h('div', {}, h('div', { class: 'search no-print' }, input, info), out);
+/** Kembalikan toast ke <body> sebelum dialog yang menampungnya dibuang. */
+function lepasToast(dlg) {
+  const el = dlg.querySelector('#toast');
+  if (el) document.body.append(el);
 }
 
-/** Dialog form. Mengembalikan elemen <dialog> yang sudah terbuka; elemen dibuang otomatis saat ditutup. */
+/**
+ * Dialog form. Mengembalikan elemen <dialog> yang sudah terbuka; elemen dibuang otomatis saat ditutup.
+ * Tombol tutup memicu event 'cancel' seperti Esc, jadi bisa dicegah dengan preventDefault().
+ */
 export function modal(title, ...children) {
-  const dlg = h('dialog', { class: 'modal', 'aria-label': title }, h('h3', {}, title), ...children);
-  dlg.addEventListener('close', () => dlg.remove());
+  const tutup = h('button', { class: 'modal-close', type: 'button', 'aria-label': 'Tutup', onclick: () => { if (dlg.dispatchEvent(new Event('cancel', { cancelable: true }))) dlg.close(); } }, icon('M18 6L6 18M6 6l12 12'));
+  const dlg = h('dialog', { class: 'modal', 'aria-label': title }, h('div', { class: 'modal-head' }, h('h3', {}, title), tutup), ...children);
+  dlg.addEventListener('close', () => { lepasToast(dlg); dlg.remove(); });
   document.body.append(dlg);
   dlg.showModal();
   return dlg;

@@ -1,11 +1,11 @@
 import { api } from './api.js';
-import { h, formatTanggal, badge, stats, loadInto, monthOf, formatJam, formatFlags } from './ui.js';
+import { h, formatTanggal, badge, stats, loadInto, monthOf, formatJam } from './ui.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 /** Map tanggal → keterangan libur (kosong bila backend belum mendukung). */
 const liburMap = (me) => new Map((me.libur || []).map((l) => [l.tanggal, l.keterangan]));
 
-function liburNotice(me) {
+export function liburNotice(me) {
   const ket = liburMap(me).get(me.today);
   return ket ? h('div', { class: 'card notice' }, h('strong', {}, 'Hari ini libur'), h('div', { class: 'small' }, ket)) : null;
 }
@@ -83,36 +83,5 @@ export function renderDasborPeserta(el, me) {
         rows.length
           ? rows.slice(-5).reverse().map((r) => h('div', { class: 'item' }, h('span', {}, formatTanggal(r.tanggal)), badge(r.status), h('span', { class: 'muted small time' }, r.jam_masuk ? `${formatJam(r.jam_masuk)} – ${formatJam(r.jam_pulang) || '...'}` : '')))
           : h('p', { class: 'muted' }, 'Belum ada data bulan ini.'))));
-  });
-}
-
-export function renderDasborAdmin(el, me) {
-  const out = h('div');
-  const bulan = monthOf(me.today);
-  el.append(h('div', { class: 'welcome' }, h('div', { class: 'small muted' }, formatTanggal(me.today)), h('h2', {}, 'Dasbor Admin')), liburNotice(me) || '', out);
-  loadInto(out, async () => {
-    const [harian, rekap] = await Promise.all([api('admin.harian', { tanggal: me.today }), api('admin.rekap', { bulan })]);
-    return { harian, rekap };
-  }, ({ harian, rekap }) => {
-    const st = (s) => harian.filter((r) => r.absensi?.status === s).length;
-    const hadir = st('Masuk');
-    const belum = harian.filter((r) => !r.absensi);
-    const flagged = harian.filter((r) => String(r.absensi?.flags || '').split(',').some((f) => f && f !== 'KOREKSI_ADMIN'));
-    const telat = rekap.filter((r) => r.telat > 0).sort((a, b) => b.telat - a.telat).slice(0, 5);
-    const list = (rows, render, empty) => (rows.length ? rows.map(render) : h('p', { class: 'muted small' }, empty));
-    return h('div', {},
-      h('div', { class: 'card panel' },
-        ring(harian.length ? (hadir / harian.length) * 100 : 0, 'hadir hari ini'),
-        h('div', {},
-          h('h3', {}, 'Hari ini'),
-          h('p', { class: 'muted small' }, `${hadir} dari ${harian.length} peserta aktif sudah hadir.`)),
-        stats([['Hadir', hadir, 'ok'], ['Izin', st('Izin'), 'warn'], ['Sakit', st('Sakit'), 'bad'], ['Belum', belum.length]])),
-      h('div', { class: 'grid2' },
-        h('div', { class: 'card' }, h('h3', {}, `Belum absen (${belum.length})`),
-          list(belum, (r) => h('div', { class: 'item' }, h('span', {}, r.nama), h('span', { class: 'muted small' }, r.instansi)), 'Semua peserta sudah presensi.')),
-        h('div', { class: 'card' }, h('h3', {}, `Perlu dicek (${flagged.length})`),
-          list(flagged, (r) => h('div', { class: 'item' }, h('span', {}, r.nama), h('span', { class: 'warn small' }, formatFlags(r.absensi.flags))), 'Tidak ada tanda mencurigakan hari ini.'))),
-      h('div', { class: 'card' }, h('h3', {}, 'Paling sering telat bulan ini'),
-        list(telat, (r) => h('div', { class: 'item' }, h('span', {}, r.nama), h('strong', {}, `${r.telat}x`)), 'Belum ada yang telat bulan ini.')));
   });
 }
